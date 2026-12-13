@@ -139,8 +139,8 @@ func validateRequiredCredential(label, value string) error {
 	if value == "" {
 		return fmt.Errorf("请填写 L2TP %s", label)
 	}
-	if strings.ContainsAny(value, "\r\n\x00") {
-		return fmt.Errorf("L2TP %s不能包含换行或空字符", label)
+	if hasPPPControlCharacters(value) {
+		return fmt.Errorf("L2TP %s不能包含控制字符", label)
 	}
 	return nil
 }
