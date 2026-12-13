@@ -1,21 +1,18 @@
-name: Release VPN-UI
+name: Build and Release VPN-UI
 
 on:
   push:
+    branches:
+      - main
     tags:
       - '0.*'
   workflow_dispatch:
-    inputs:
-      tag_name:
-        description: '要发布的版本标签，例如 0.3.3'
-        required: true
-        type: string
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-runtime:
     name: Build Linux ${{ matrix.arch }}
     runs-on: ubuntu-24.04
     strategy:
@@ -40,13 +37,13 @@ jobs:
           go-version: '1.22.x'
           cache: true
 
-      - name: Install cross compiler
+      - name: Install ARM64 cross compiler
         if: matrix.arch == 'arm64'
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu
 
-      - name: Build VPN-UI
+      - name: Build VPN-UI binary
         env:
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
@@ -54,65 +51,116 @@ jobs:
           CC: ${{ matrix.cc }}
         run: |
           go mod download
-          mkdir -p x-ui/bin
-          go build -p 1 -trimpath -o x-ui/x-ui .
+          mkdir -p "dist/linux-${{ matrix.arch }}/bin"
+          go build -p 1 -trimpath -o "dist/linux-${{ matrix.arch }}/x-ui" .
 
-      - name: Package runtime resources
+      - name: Download matching Xray runtime
         env:
           XRAY_ASSET: ${{ matrix.xray_asset }}
           ARCH: ${{ matrix.arch }}
         run: |
-          cp x-ui.service x-ui/x-ui.service
-          cp x-ui.sh x-ui/x-ui.sh
-
-          cd x-ui/bin
+          mkdir -p "dist/linux-${ARCH}/bin"
+          cd "dist/linux-${ARCH}/bin"
           curl -fL --retry 3 "https://github.com/XTLS/Xray-core/releases/latest/download/${XRAY_ASSET}" -o xray.zip
           unzip -q xray.zip
           rm -f xray.zip geoip.dat geosite.dat
           curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -o geoip.dat
           curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o geosite.dat
           mv xray "xray-linux-${ARCH}"
-          cd ../..
+          chmod 0755 "xray-linux-${ARCH}"
+          cd ../../..
 
-          tar -czf "vpn-ui-linux-${ARCH}.tar.gz" x-ui
-          tar -tzf "vpn-ui-linux-${ARCH}.tar.gz"
+      - name: Verify architecture runtime
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          test -s "dist/linux-${ARCH}/x-ui"
+          test -s "dist/linux-${ARCH}/bin/xray-linux-${ARCH}"
+          test -s "dist/linux-${ARCH}/bin/geoip.dat"
+          test -s "dist/linux-${ARCH}/bin/geosite.dat"
+          file "dist/linux-${ARCH}/x-ui" "dist/linux-${ARCH}/bin/xray-linux-${ARCH}"
 
-      - name: Upload build package
+      - name: Upload architecture runtime
         uses: actions/upload-artifact@v4
         with:
-          name: vpn-ui-linux-${{ matrix.arch }}
-          path: vpn-ui-linux-${{ matrix.arch }}.tar.gz
+          name: vpn-ui-runtime-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
-  release:
-    name: Publish VPN-UI release
-    needs: build
+  package:
+    name: Create universal vpn-ui.tar.gz
+    needs: build-runtime
     runs-on: ubuntu-24.04
     steps:
-      - name: Download architecture packages
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download AMD64 runtime
         uses: actions/download-artifact@v4
         with:
-          pattern: vpn-ui-linux-*
-          path: dist
-          merge-multiple: true
+          name: vpn-ui-runtime-amd64
+          path: runtime-amd64
 
-      - name: Verify release assets
+      - name: Download ARM64 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: vpn-ui-runtime-arm64
+          path: runtime-arm64
+
+      - name: Assemble universal package
         run: |
-          ls -lh dist/
-          test -s dist/vpn-ui-linux-amd64.tar.gz
-          test -s dist/vpn-ui-linux-arm64.tar.gz
-          file dist/*.tar.gz
+          mkdir -p vpn-ui
+          tar --exclude='./.git' --exclude='./dist' -cf - . | tar -C vpn-ui -xf -
+          mkdir -p vpn-ui/dist/linux-amd64 vpn-ui/dist/linux-arm64
+          cp -a runtime-amd64/. vpn-ui/dist/linux-amd64/
+          cp -a runtime-arm64/. vpn-ui/dist/linux-arm64/
+          chmod 0755 vpn-ui/install.sh vpn-ui/deploy.sh
+          test -s vpn-ui/dist/linux-amd64/x-ui
+          test -s vpn-ui/dist/linux-arm64/x-ui
+          test -s vpn-ui/dist/linux-amd64/bin/xray-linux-amd64
+          test -s vpn-ui/dist/linux-arm64/bin/xray-linux-arm64
+          tar -czf vpn-ui.tar.gz vpn-ui
+          tar -tzf vpn-ui.tar.gz | grep -E '^vpn-ui/(install.sh|deploy.sh|dist/linux-amd64/x-ui|dist/linux-arm64/x-ui)$'
+          ls -lh vpn-ui.tar.gz
+          sha256sum vpn-ui.tar.gz
 
-      - name: Create draft release and upload assets
+      - name: Upload universal package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpn-ui-package
+          path: vpn-ui.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish vpn-ui.tar.gz
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download universal package
+        uses: actions/download-artifact@v4
+        with:
+          name: vpn-ui-package
+          path: dist
+
+      - name: Verify package
+        run: |
+          test -s dist/vpn-ui.tar.gz
+          tar -tzf dist/vpn-ui.tar.gz >/dev/null
+          sha256sum dist/vpn-ui.tar.gz
+
+      - name: Publish latest or versioned release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
-          name: VPN-UI ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
-          draft: true
-          prerelease: true
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          name: ${{ github.ref_type == 'tag' && format('VPN-UI {0}', github.ref_name) || 'VPN-UI Latest' }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/vpn-ui-linux-amd64.tar.gz
-            dist/vpn-ui-linux-arm64.tar.gz
+            dist/vpn-ui.tar.gz
