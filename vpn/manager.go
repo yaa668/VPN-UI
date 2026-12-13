@@ -80,6 +80,7 @@ type ServiceStatus struct {
 	IPsecBackend      string   `json:"ipsecBackend"`
 	WANInterface      string   `json:"wanInterface"`
 	PPPInterfaces     []string `json:"pppInterfaces"`
+	PPPDeviceReady    bool     `json:"pppDeviceReady"`
 	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
 	L2TPNATReady      bool     `json:"l2tpNatReady"`
 	IKEv2NATReady     bool     `json:"ikev2NatReady"`
@@ -609,6 +610,7 @@ func (m *Manager) Status() ServiceStatus {
 	status := ServiceStatus{
 		LastCheck:        time.Now().Unix(),
 		PPPInterfaces:    pppInterfaceNames(),
+		PPPDeviceReady:   pppDeviceReady(),
 		IPForwardEnabled: ipForwardEnabled(),
 		WANInterface:     detectWANInterface(),
 	}
@@ -712,10 +714,8 @@ func (m *Manager) Apply() error {
 			return writeErr
 		}
 		l2tpRuntimeChanged = xl2tpdChanged || pppChanged
-		if pppChanged || l2tpRuntimeChanged {
-			if err = validatePPPOptions(); err != nil {
-				return err
-			}
+		if err = validatePPPOptions(); err != nil {
+			return err
 		}
 
 		chapUsers := make(map[string]string)
