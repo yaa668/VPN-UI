@@ -136,7 +136,7 @@ func (m *Manager) GetL2TPInboundCredentials(inboundID int) (L2TPInboundView, err
 // ValidateL2TPInboundCredentials checks credentials before an inbound is saved.
 // Empty password / PSK fields are accepted on edit only when a saved value exists.
 func validateRequiredCredential(label, value string) error {
-	if strings.TrimSpace(value) == "" {
+	if value == "" {
 		return fmt.Errorf("请填写 L2TP %s", label)
 	}
 	if strings.ContainsAny(value, "\r\n\x00") {
@@ -154,9 +154,9 @@ func (m *Manager) ValidateL2TPInboundCredentials(inboundID int, input L2TPInboun
 	if err != nil && !database.IsNotFound(err) {
 		return err
 	}
-	if strings.TrimSpace(input.Password) != "" {
-		if strings.ContainsAny(input.Password, "\r\n\x00") {
-			return errors.New("L2TP 密码不能包含换行或空字符")
+	if input.Password != "" {
+		if err := validateRequiredCredential("密码", input.Password); err != nil {
+			return err
 		}
 	} else if database.IsNotFound(err) || existing.PasswordCipher == "" {
 		return errors.New("请填写 L2TP 密码")
@@ -723,11 +723,11 @@ func (m *Manager) Apply() error {
 			return errors.New("L2TP 用户名和密码必须同时填写")
 		}
 		if settings.L2TPUsername != "" {
-			if strings.TrimSpace(settings.L2TPUsername) == "" || strings.TrimSpace(settings.L2TPPassword) == "" {
-				return errors.New("L2TP 用户名和密码不能为空")
+			if err := validateRequiredCredential("用户名", settings.L2TPUsername); err != nil {
+				return err
 			}
-			if hasPPPControlCharacters(settings.L2TPUsername) || hasPPPControlCharacters(settings.L2TPPassword) {
-				return errors.New("L2TP 用户名和密码不能包含换行或控制字符")
+			if err := validateRequiredCredential("密码", settings.L2TPPassword); err != nil {
+				return err
 			}
 		}
 		now := time.Now().Unix() * 1000
