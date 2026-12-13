@@ -49,7 +49,7 @@ func (a *VPNController) getSettings(c *gin.Context) {
 
 func (a *VPNController) saveSettings(c *gin.Context) {
 	var settings vpn.Settings
-	if err := c.ShouldBindJSON(&settings); err != nil {
+	if err := c.ShouldBind(&settings); err != nil {
 		jsonMsg(c, "保存 VPN 设置", err)
 		return
 	}
@@ -64,7 +64,7 @@ func (a *VPNController) listUsers(c *gin.Context) {
 
 func (a *VPNController) saveUser(c *gin.Context) {
 	var input vpn.UserInput
-	if err := c.ShouldBindJSON(&input); err != nil {
+	if err := c.ShouldBind(&input); err != nil {
 		jsonMsg(c, "保存 VPN 用户", err)
 		return
 	}
@@ -88,7 +88,7 @@ func (a *VPNController) toggleUser(c *gin.Context) {
 		return
 	}
 	var input struct {
-		Enabled bool `json:"enabled"`
+		Enabled bool `json:"enabled" form:"enabled"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		jsonMsg(c, "修改 VPN 用户状态", err)
