@@ -41,3 +41,16 @@ type VPNConnection struct {
 	UploadBytes    int64      `json:"uploadBytes" gorm:"not null;default:0"`
 	DownloadBytes  int64      `json:"downloadBytes" gorm:"not null;default:0"`
 }
+
+
+// VPNInboundCredential stores the single L2TP listener account configured from
+// the inbound editor. Passwords and optional IPsec PSKs are encrypted at rest.
+type VPNInboundCredential struct {
+	InboundID     int       `json:"inboundId" gorm:"primaryKey;autoIncrement:false"`
+	Username      string    `json:"-" gorm:"size:64;not null"`
+	PasswordCipher string   `json:"-" gorm:"type:text"`
+	IPsecEnabled  bool      `json:"-" gorm:"not null;default:false"`
+	PSKCipher     string    `json:"-" gorm:"type:text"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+}
