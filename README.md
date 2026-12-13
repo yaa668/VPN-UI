@@ -10,8 +10,10 @@ The upstream x-ui code, web assets, database models, controllers, settings and G
 
 ### Added VPN protocols
 
-- **L2TP/IPsec** — strongSwan + xl2tpd + PPP.
-- **IKEv2/IPSec PSK** — strongSwan; intended for native iOS and Android VPN profiles.
+- **L2TP/IPsec** — strongSwan + xl2tpd + PPP. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed; IPsec still uses UDP 500/4500.
+- **IKEv2/IPSec PSK** — strongSwan; it is managed in the same Inbound List. Native clients use UDP 500 and UDP 4500 (NAT-T), so the UI displays port 500 as the primary inbound port and keeps it fixed.
+
+The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through strongSwan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. VPN accounts and shared/server identity settings remain in the VPN Protocol Management page.
 
 PPTP and OpenVPN are deliberately not included.
 
@@ -27,6 +29,12 @@ bash install.sh
 The first-run installer asks for the panel port, URL base path, administrator username and password. It builds the panel from source, fetches the architecture-matched Xray runtime assets from the pinned upstream x-ui 0.3.2 release, installs VPN dependencies and configures systemd.
 
 See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions.
+
+## Unified inbound management
+
+Open **Inbound List → Add Inbound** and select any original x-ui protocol, **L2TP/IPsec**, or **IKEv2/IPSec PSK**. L2TP defaults to UDP 1701 and accepts a custom port. IKEv2 uses UDP 500 and UDP 4500 (NAT-T); its displayed primary port is fixed at 500. Creating, editing, enabling, disabling or deleting a VPN inbound applies the system daemon configuration automatically.
+
+L2TP custom ports must also be allowed in the cloud firewall/security group. Native mobile L2TP clients generally expect the standard UDP 1701 port; use the default when connecting with built-in mobile VPN settings.
 
 ## Panel settings
 
