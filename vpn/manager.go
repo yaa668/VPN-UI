@@ -719,6 +719,17 @@ func (m *Manager) Apply() error {
 		}
 
 		chapUsers := make(map[string]string)
+		if (settings.L2TPUsername == "") != (settings.L2TPPassword == "") {
+			return errors.New("L2TP 用户名和密码必须同时填写")
+		}
+		if settings.L2TPUsername != "" {
+			if strings.TrimSpace(settings.L2TPUsername) == "" || strings.TrimSpace(settings.L2TPPassword) == "" {
+				return errors.New("L2TP 用户名和密码不能为空")
+			}
+			if hasPPPControlCharacters(settings.L2TPUsername) || hasPPPControlCharacters(settings.L2TPPassword) {
+				return errors.New("L2TP 用户名和密码不能包含换行或控制字符")
+			}
+		}
 		now := time.Now().Unix() * 1000
 		for _, user := range users {
 			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= now) || !user.L2TPEnabled {
@@ -735,6 +746,14 @@ func (m *Manager) Apply() error {
 		}
 		if len(chapUsers) == 0 {
 			return errors.New("L2TP 已启用，但没有可用的用户名和密码")
+		}
+		for username, password := range chapUsers {
+			if strings.TrimSpace(username) == "" || strings.TrimSpace(password) == "" {
+				return errors.New("L2TP 用户名和密码不能为空")
+			}
+			if hasPPPControlCharacters(username) || hasPPPControlCharacters(password) {
+				return fmt.Errorf("L2TP 用户 %q 的用户名或密码包含换行/控制字符", username)
+			}
 		}
 		if _, err = replaceManagedBlockIfChanged("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END", buildCHAPSecrets(chapUsers), 0600); err != nil {
 			return err
