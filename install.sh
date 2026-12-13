@@ -135,6 +135,8 @@ install -m 0644 "$SCRIPT_DIR/x-ui.service" /etc/systemd/system/x-ui.service
 install -m 0644 "$SCRIPT_DIR/vpn/vpn-ui-firewall.service" /etc/systemd/system/vpn-ui-firewall.service
 install -m 0755 "$SCRIPT_DIR/install.sh" "$INSTALL_DIR/install.sh"
 if [[ -f "$SCRIPT_DIR/upgrade.sh" ]]; then install -m 0755 "$SCRIPT_DIR/upgrade.sh" "$INSTALL_DIR/upgrade.sh"; fi
+if [[ -f "$SCRIPT_DIR/backup.sh" ]]; then install -m 0755 "$SCRIPT_DIR/backup.sh" "$INSTALL_DIR/backup.sh"; fi
+if [[ -f "$SCRIPT_DIR/uninstall.sh" ]]; then install -m 0755 "$SCRIPT_DIR/uninstall.sh" "$INSTALL_DIR/uninstall.sh"; fi
 install -m 0755 "$SCRIPT_DIR/x-ui.sh" /usr/bin/x-ui
 sed -i 's#bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/x-ui/master/install.sh)#bash /usr/local/x-ui/install.sh --upgrade#g' /usr/bin/x-ui
 chmod 0755 "$INSTALL_DIR/x-ui" "$INSTALL_DIR/bin/xray-linux-${ARCH}" "$INSTALL_DIR/vpn/firewall.sh"
