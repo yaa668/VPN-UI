@@ -57,13 +57,13 @@
 <!-- VPN protocol settings -->
 <template v-if="inbound.isL2TP">
     <a-form layout="inline" style="margin: 8px 0 12px;">
-        <a-form-item label="VPN 用户名">
-            <a-input v-model.trim="inbound.settings.username" placeholder="3-64 位字母、数字或 . _ -" style="width: 190px;"></a-input>
+        <a-form-item label="VPN 用户名" required>
+            <a-input v-model.trim="inbound.settings.username" placeholder="必填，不限制长度和字符类型" style="width: 220px;"></a-input>
         </a-form-item>
-        <a-form-item label="VPN 密码">
+        <a-form-item label="VPN 密码" required>
             <a-input-password v-model="inbound.settings.password"
-                              :placeholder="inbound.settings.passwordSet ? '留空保持原密码' : '请输入 8-128 位密码'"
-                              style="width: 190px;"></a-input-password>
+                              :placeholder="inbound.settings.passwordSet ? '留空保持原密码' : '必填，不限制长度和字符类型'"
+                              style="width: 220px;"></a-input-password>
         </a-form-item>
     </a-form>
     <a-form layout="inline" style="margin-bottom: 8px;">
@@ -86,7 +86,21 @@
              style="margin: 8px 0 16px;"></a-alert>
 </template>
 <template v-if="inbound.isIKEv2">
-    <a-alert type="info" show-icon message="IKEv2/IPSec PSK 入站" description="原生 IKEv2 使用 UDP 500 和 UDP 4500（NAT-T），端口固定为 500。用户独立 PSK 在“VPN 协议管理”中设置；创建后同步 strongSwan 配置。" style="margin: 8px 0 16px;"></a-alert>
+    <a-form layout="inline" style="margin: 8px 0 12px;">
+        <a-form-item label="VPN 用户名" required>
+            <a-input v-model.trim="inbound.settings.username"
+                     placeholder="3-64 位字母、数字、点、下划线或连字符"
+                     style="width: 220px;"></a-input>
+        </a-form-item>
+        <a-form-item label="IKEv2 PSK" required>
+            <a-input-password v-model="inbound.settings.psk"
+                              :placeholder="inbound.settings.pskSet ? '留空保持原 PSK' : '请输入 8-128 位 PSK'"
+                              style="width: 220px;"></a-input-password>
+        </a-form-item>
+    </a-form>
+    <a-alert type="info" show-icon message="IKEv2/IPSec PSK 入站"
+             description="账号和 PSK 直接在此入站中配置。原生 IKEv2 使用 UDP 500，NAT-T 使用 UDP 4500；端口 500 固定，保存后自动同步 strongSwan 配置。服务器地址和 Remote ID 在“VPN 协议管理”的服务器参数中设置。"
+             style="margin: 8px 0 16px;"></a-alert>
 </template>
 
 <!-- vmess settings -->
