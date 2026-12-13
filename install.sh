@@ -116,12 +116,33 @@ fi
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-BASE_PACKAGES=(ca-certificates curl wget tar unzip strongswan xl2tpd ppp iptables iproute2 openssl)
+
+# Migrate the IPsec daemon from strongSwan to the Libreswan backend used by
+# hwdsl2/setup-ipsec-vpn. Preserve the old configuration before removing the
+# conflicting daemon packages; VPN-UI regenerates only its own managed files.
+SWAN_PACKAGES=()
+while IFS= read -r package; do
+  package_name="\${package%%:*}"
+  case "$package_name" in
+    strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name") ;;
+  esac
+done < <(dpkg-query -W -f='\${binary:Package}\n' 2>/dev/null || true)
+if (( \${#SWAN_PACKAGES[@]} > 0 )); then
+  IPSEC_BACKUP_DIR="/root/vpn-ui-backups/ipsec-before-libreswan-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$IPSEC_BACKUP_DIR"
+  for item in /etc/ipsec.conf /etc/ipsec.secrets /etc/ipsec.d; do
+    [[ -e "$item" ]] && cp -a "$item" "$IPSEC_BACKUP_DIR/"
+  done
+  log "已备份原 strongSwan 配置到 $IPSEC_BACKUP_DIR。"
+  systemctl stop strongswan-starter.service strongswan.service 2>/dev/null || true
+  apt-get remove -y "\${SWAN_PACKAGES[@]}"
+fi
+
+BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps)
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
-apt-get install -y "${BASE_PACKAGES[@]}"
-apt-get install -y strongswan-starter 2>/dev/null || true
+apt-get install -y "\${BASE_PACKAGES[@]}"
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
@@ -207,13 +228,19 @@ fi
 
 cat >/etc/sysctl.d/99-vpn-ui.conf <<'SYSCTL'
 net.ipv4.ip_forward=1
+net.ipv4.conf.all.rp_filter=0
+net.ipv4.conf.default.rp_filter=0
+net.ipv4.conf.all.accept_redirects=0
+net.ipv4.conf.default.accept_redirects=0
+net.ipv4.conf.all.send_redirects=0
+net.ipv4.conf.default.send_redirects=0
 SYSCTL
 sysctl --system >/dev/null
 
 systemctl daemon-reload
 systemctl enable x-ui
 systemctl enable vpn-ui-firewall.service
-systemctl enable strongswan-starter 2>/dev/null || systemctl enable strongswan 2>/dev/null || true
+systemctl enable ipsec 2>/dev/null || true
 systemctl restart vpn-ui-firewall.service
 systemctl restart x-ui
 
