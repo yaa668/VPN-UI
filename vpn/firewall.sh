@@ -45,8 +45,11 @@ if ! "$IPTABLES" -C INPUT -j VPN-UI-INPUT 2>/dev/null; then
 fi
 "$IPTABLES" -F VPN-UI-INPUT
 if [[ "$IPSEC_ENABLED" == "true" ]]; then
+  # IKE negotiation and NAT-T (UDP 500/4500).
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 500 -j ACCEPT
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 4500 -j ACCEPT
+  # Permit native ESP when the client/server path does not require NAT-T.
+  "$IPTABLES" -A VPN-UI-INPUT -p esp -j ACCEPT
 fi
 if (( L2TP_PORT > 0 )); then
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$L2TP_PORT" -j ACCEPT
