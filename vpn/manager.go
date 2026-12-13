@@ -17,38 +17,38 @@ import (
 )
 
 type UserInput struct {
-	ID           uint   `json:"id"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	PSK          string `json:"psk"`
-	Enabled      bool   `json:"enabled"`
-	L2TPEnabled  bool   `json:"l2tpEnabled"`
-	IKEv2Enabled bool   `json:"ikev2Enabled"`
-	ExpiryTime   int64  `json:"expiryTime"`
-	TotalBytes   int64  `json:"totalBytes"`
+	ID           uint   `json:"id" form:"id"`
+	Username     string `json:"username" form:"username"`
+	Password     string `json:"password" form:"password"`
+	PSK          string `json:"psk" form:"psk"`
+	Enabled      bool   `json:"enabled" form:"enabled"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	ExpiryTime   int64  `json:"expiryTime" form:"expiryTime"`
+	TotalBytes   int64  `json:"totalBytes" form:"totalBytes"`
 }
 
 type UserView struct {
-	ID             uint      `json:"id"`
-	Username       string    `json:"username"`
-	Enabled        bool      `json:"enabled"`
-	L2TPEnabled    bool      `json:"l2tpEnabled"`
-	IKEv2Enabled   bool      `json:"ikev2Enabled"`
+	ID             uint      `json:"id" form:"id"`
+	Username       string    `json:"username" form:"username"`
+	Enabled        bool      `json:"enabled" form:"enabled"`
+	L2TPEnabled    bool      `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled   bool      `json:"ikev2Enabled" form:"ikev2Enabled"`
 	HasPassword    bool      `json:"hasPassword"`
 	HasPSK         bool      `json:"hasPsk"`
-	ExpiryTime     int64     `json:"expiryTime"`
-	TotalBytes     int64     `json:"totalBytes"`
+	ExpiryTime     int64     `json:"expiryTime" form:"expiryTime"`
+	TotalBytes     int64     `json:"totalBytes" form:"totalBytes"`
 	UploadBytes    int64     `json:"uploadBytes"`
 	DownloadBytes  int64     `json:"downloadBytes"`
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
 type Settings struct {
-	L2TPEnabled  bool   `json:"l2tpEnabled"`
-	IKEv2Enabled bool   `json:"ikev2Enabled"`
-	L2TPPSK      string `json:"l2tpPsk"`
-	ServerID     string `json:"serverId"`
-	ServerHost   string `json:"serverHost"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPSK      string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID     string `json:"serverId" form:"serverId"`
+	ServerHost   string `json:"serverHost" form:"serverHost"`
 }
 
 type ServiceStatus struct {
