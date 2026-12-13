@@ -58,7 +58,7 @@
 <template v-if="inbound.isL2TP">
     <a-form layout="inline" style="margin: 8px 0 12px;">
         <a-form-item label="VPN 用户名" required>
-            <a-input v-model.trim="inbound.settings.username" placeholder="必填，不限制长度和字符类型" style="width: 220px;"></a-input>
+            <a-input v-model="inbound.settings.username" placeholder="必填，不限制长度和字符类型" style="width: 220px;"></a-input>
         </a-form-item>
         <a-form-item label="VPN 密码" required>
             <a-input-password v-model="inbound.settings.password"
