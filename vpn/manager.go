@@ -666,6 +666,11 @@ func (m *Manager) Apply() error {
 	if err != nil {
 		return err
 	}
+	// Clear the old standalone secrets file from the strongSwan backend. Older
+	// ipsec.secrets files may still include /etc/ipsec.d/*.secrets.
+	if _, err = writeManagedFileIfChanged("/etc/ipsec.d/vpn-ui.secrets", "", 0600); err != nil {
+		return err
+	}
 	ipsecSecretsChanged, err := replaceManagedBlockIfChanged("/etc/ipsec.secrets", "VPN-UI BEGIN", "VPN-UI END", ipsecSecrets, 0600)
 	if err != nil {
 		return err
