@@ -92,6 +92,10 @@ else
   remove_rule nat POSTROUTING -s 10.10.0.0/24 -o "$WAN_IF" -j MASQUERADE
 fi
 
+# Remove the legacy unconditional IKEv2 MASQUERADE rule from the previous
+# backend before installing the policy-aware Libreswan rule.
+remove_rule nat POSTROUTING -s 10.20.0.0/24 -o "$WAN_IF" -j MASQUERADE
+
 if [[ "$IKEV2_ENABLED" == "true" ]]; then
   "$IPTABLES" -A VPN-UI-FORWARD -i "$WAN_IF" -d 10.20.0.0/24 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
   "$IPTABLES" -A VPN-UI-FORWARD -s 10.20.0.0/24 -o "$WAN_IF" -j ACCEPT
