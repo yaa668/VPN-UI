@@ -135,7 +135,7 @@ if (( ${#SWAN_PACKAGES[@]} > 0 )); then
     [[ -e "$item" ]] && cp -a "$item" "$IPSEC_BACKUP_DIR/"
   done
   log "已备份原 strongSwan 配置到 $IPSEC_BACKUP_DIR。"
-  systemctl stop strongswan-starter.service strongswan.service 2>/dev/null || true
+  systemctl stop strongswan-starter.service strongswan.service charon-systemd.service 2>/dev/null || true
   apt-get remove -y "${SWAN_PACKAGES[@]}"
 fi
 
