@@ -1,11 +1,16 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"x-ui/database"
 	"x-ui/database/model"
 	"x-ui/logger"
+	"x-ui/vpn"
 	"x-ui/web/global"
 	"x-ui/web/service"
 	"x-ui/web/session"
@@ -14,10 +19,11 @@ import (
 type InboundController struct {
 	inboundService service.InboundService
 	xrayService    service.XrayService
+	vpnManager     *vpn.Manager
 }
 
 func NewInboundController(g *gin.RouterGroup) *InboundController {
-	a := &InboundController{}
+	a := &InboundController{vpnManager: vpn.NewManager()}
 	a.initRouter(g)
 	a.startTask()
 	return a
@@ -55,22 +61,83 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 	jsonObj(c, inbounds, nil)
 }
 
+func (a *InboundController) validateVPNInbound(inbound *model.Inbound, ignoreID int) error {
+	if !inbound.IsVPNProtocol() {
+		return nil
+	}
+	if inbound.Port < 1 || inbound.Port > 65535 {
+		return errors.New("入站端口必须在 1-65535 之间")
+	}
+	if inbound.Protocol == model.IKEv2 && inbound.Port != 500 {
+		return errors.New("IKEv2 原生客户端使用 UDP 500/4500，入站端口固定为 500")
+	}
+	var count int64
+	query := database.GetDB().Model(&model.Inbound{}).Where("protocol = ?", inbound.Protocol)
+	if ignoreID > 0 {
+		query = query.Where("id <> ?", ignoreID)
+	}
+	if err := query.Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return fmt.Errorf("%s 入站目前只支持创建一条，请编辑已有入站", inbound.Protocol)
+	}
+	if inbound.Settings == "" {
+		inbound.Settings = "{}"
+	}
+	if inbound.StreamSettings == "" {
+		inbound.StreamSettings = "{}"
+	}
+	if inbound.Sniffing == "" {
+		inbound.Sniffing = "{}"
+	}
+	return nil
+}
+
+func (a *InboundController) applyVPNInbound() error {
+	if err := a.vpnManager.UseInboundManagement(); err != nil {
+		return err
+	}
+	return a.vpnManager.Apply()
+}
+
 func (a *InboundController) addInbound(c *gin.Context) {
 	inbound := &model.Inbound{}
-	err := c.ShouldBind(inbound)
-	if err != nil {
+	if err := c.ShouldBind(inbound); err != nil {
 		jsonMsg(c, "添加", err)
 		return
 	}
 	user := session.GetLoginUser(c)
 	inbound.UserId = user.Id
-	inbound.Enable = true
-	inbound.Tag = fmt.Sprintf("inbound-%v", inbound.Port)
-	err = a.inboundService.AddInbound(inbound)
-	jsonMsg(c, "添加", err)
-	if err == nil {
+	if inbound.IsVPNProtocol() {
+		if inbound.Protocol == model.L2TP && inbound.Port == 0 {
+			inbound.Port = 1701
+		}
+		if inbound.Protocol == model.IKEv2 && inbound.Port == 0 {
+			inbound.Port = 500
+		}
+		if err := a.validateVPNInbound(inbound, 0); err != nil {
+			jsonMsg(c, "添加 VPN 入站", err)
+			return
+		}
+		inbound.Tag = fmt.Sprintf("vpnui-%s-%d", inbound.Protocol, inbound.Port)
+	} else {
+		inbound.Tag = fmt.Sprintf("inbound-%v", inbound.Port)
+	}
+	err := a.inboundService.AddInbound(inbound)
+	if err != nil {
+		jsonMsg(c, "添加", err)
+		return
+	}
+	if inbound.IsVPNProtocol() {
+		if err = a.applyVPNInbound(); err != nil {
+			jsonMsg(c, "入站已保存，但 VPN 服务应用失败", err)
+			return
+		}
+	} else {
 		a.xrayService.SetToNeedRestart()
 	}
+	jsonMsg(c, "添加", nil)
 }
 
 func (a *InboundController) delInbound(c *gin.Context) {
@@ -79,11 +146,24 @@ func (a *InboundController) delInbound(c *gin.Context) {
 		jsonMsg(c, "删除", err)
 		return
 	}
-	err = a.inboundService.DelInbound(id)
-	jsonMsg(c, "删除", err)
-	if err == nil {
+	oldInbound, err := a.inboundService.GetInbound(id)
+	if err != nil {
+		jsonMsg(c, "删除", err)
+		return
+	}
+	if err = a.inboundService.DelInbound(id); err != nil {
+		jsonMsg(c, "删除", err)
+		return
+	}
+	if oldInbound.IsVPNProtocol() {
+		if err = a.applyVPNInbound(); err != nil {
+			jsonMsg(c, "入站已删除，但 VPN 服务更新失败", err)
+			return
+		}
+	} else {
 		a.xrayService.SetToNeedRestart()
 	}
+	jsonMsg(c, "删除", nil)
 }
 
 func (a *InboundController) updateInbound(c *gin.Context) {
@@ -92,17 +172,37 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		jsonMsg(c, "修改", err)
 		return
 	}
-	inbound := &model.Inbound{
-		Id: id,
-	}
-	err = c.ShouldBind(inbound)
+	oldInbound, err := a.inboundService.GetInbound(id)
 	if err != nil {
 		jsonMsg(c, "修改", err)
 		return
 	}
-	err = a.inboundService.UpdateInbound(inbound)
-	jsonMsg(c, "修改", err)
-	if err == nil {
+	inbound := &model.Inbound{Id: id}
+	if err = c.ShouldBind(inbound); err != nil {
+		jsonMsg(c, "修改", err)
+		return
+	}
+	if inbound.IsVPNProtocol() {
+		if err = a.validateVPNInbound(inbound, id); err != nil {
+			jsonMsg(c, "修改 VPN 入站", err)
+			return
+		}
+	}
+	if err = a.inboundService.UpdateInbound(inbound); err != nil {
+		jsonMsg(c, "修改", err)
+		return
+	}
+
+	oldWasVPN := oldInbound.IsVPNProtocol()
+	newIsVPN := inbound.IsVPNProtocol()
+	if oldWasVPN || newIsVPN {
+		if err = a.applyVPNInbound(); err != nil {
+			jsonMsg(c, "入站已保存，但 VPN 服务应用失败", err)
+			return
+		}
+	}
+	if !oldWasVPN || !newIsVPN {
 		a.xrayService.SetToNeedRestart()
 	}
+	jsonMsg(c, "修改", nil)
 }
