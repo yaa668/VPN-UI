@@ -1,0 +1,12 @@
+[Unit]
+Description=VPN-UI VPN forwarding and NAT rules
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/x-ui/vpn/firewall.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
