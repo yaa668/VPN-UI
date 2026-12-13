@@ -245,7 +245,9 @@ func (m *Manager) GetCredentials(id uint) (Credentials, error) {
 	if user.L2TPEnabled {
 		result.L2TPPassword, err = DecryptSecret(user.PasswordCipher)
 		if err != nil { return Credentials{}, err }
-		result.L2TPPSK = settings.L2TPPSK
+		if settings.L2TPIPsecEnabled {
+			result.L2TPPSK = settings.L2TPPSK
+		}
 	}
 	if user.IKEv2Enabled {
 		result.IKEv2PSK, err = DecryptSecret(user.PSKCipher)
