@@ -10,10 +10,10 @@ The upstream x-ui code, web assets, database models, controllers, settings and G
 
 ### Added VPN protocols
 
-- **L2TP/IPsec** — strongSwan + xl2tpd + PPP. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed; IPsec still uses UDP 500/4500.
+- **L2TP** — xl2tpd + PPP, with optional strongSwan/IPsec. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed. Plain L2TP is the default; enabling IPsec requires UDP 500/4500 and an optional per-inbound PSK.
 - **IKEv2/IPSec PSK** — strongSwan; it is managed in the same Inbound List. Native clients use UDP 500 and UDP 4500 (NAT-T), so the UI displays port 500 as the primary inbound port and keeps it fixed.
 
-The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through strongSwan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. VPN accounts and shared/server identity settings remain in the VPN Protocol Management page.
+The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through strongSwan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. L2TP username/password and IKEv2 username/PSK are configured directly in each inbound; VPN Protocol Management retains only server address and IKEv2 server identity settings.
 
 PPTP and OpenVPN are deliberately not included.
 
@@ -32,7 +32,7 @@ See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgr
 
 ## Unified inbound management
 
-Open **Inbound List → Add Inbound** and select any original x-ui protocol, **L2TP/IPsec**, or **IKEv2/IPSec PSK**. L2TP defaults to UDP 1701 and accepts a custom port. IKEv2 uses UDP 500 and UDP 4500 (NAT-T); its displayed primary port is fixed at 500. Creating, editing, enabling, disabling or deleting a VPN inbound applies the system daemon configuration automatically.
+Open **Inbound List → Add Inbound** and select any original x-ui protocol, **L2TP**, or **IKEv2/IPSec PSK**. L2TP defaults to UDP 1701 and accepts a custom port. Its username and password are mandatory but have no length or character-type restrictions; IPsec is optional. IKEv2 accepts a username and per-inbound PSK, uses UDP 500 and UDP 4500 (NAT-T), and displays fixed primary port 500. Creating, editing, enabling, disabling or deleting a VPN inbound applies the system daemon configuration automatically.
 
 L2TP custom ports must also be allowed in the cloud firewall/security group. Native mobile L2TP clients generally expect the standard UDP 1701 port; use the default when connecting with built-in mobile VPN settings.
 
