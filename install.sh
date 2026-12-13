@@ -159,7 +159,7 @@ fi
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
-if [[ $HAD_DB -eq 0 && $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
+if [[ $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
   systemctl disable --now xl2tpd 2>/dev/null || true
 fi
 
