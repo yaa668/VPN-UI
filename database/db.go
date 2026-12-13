@@ -41,6 +41,10 @@ func initSetting() error {
 	return db.AutoMigrate(&model.Setting{})
 }
 
+func initVPN() error {
+	return db.AutoMigrate(&model.VPNUser{}, &model.VPNSetting{}, &model.VPNConnection{})
+}
+
 func InitDB(dbPath string) error {
 	dir := path.Dir(dbPath)
 	err := os.MkdirAll(dir, fs.ModeDir)
@@ -73,6 +77,10 @@ func InitDB(dbPath string) error {
 		return err
 	}
 	err = initSetting()
+	if err != nil {
+		return err
+	}
+	err = initVPN()
 	if err != nil {
 		return err
 	}
