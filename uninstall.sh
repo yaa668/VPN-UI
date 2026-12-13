@@ -2,8 +2,12 @@
 set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
 PURGE=0
-[[ "${1:-}" == "--purge-data" ]] && PURGE=1
-if [[ -t 0 ]]; then
+ASSUME_YES=0
+for arg in "$@"; do
+  [[ "$arg" == "--purge-data" ]] && PURGE=1
+  [[ "$arg" == "--yes" ]] && ASSUME_YES=1
+done
+if [[ -t 0 && $ASSUME_YES -eq 0 ]]; then
   read -r -p "确定卸载 VPN-UI 面板？默认保留数据库和 VPN 配置 [y/N]: " ANSWER
   [[ "$ANSWER" =~ ^[Yy]$ ]] || exit 0
 fi
