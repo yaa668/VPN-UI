@@ -27,7 +27,7 @@
     <a-form-item label="入站端口">
         <a-input type="number" v-model.number="inbound.port" :disabled="inbound.isIKEv2"></a-input>
     </a-form-item>
-    <a-form-item>
+    <a-form-item v-if="!inbound.isVPN">
         <span slot="label">
             总流量(GB)
             <a-tooltip>
