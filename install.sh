@@ -76,7 +76,7 @@ else
     ADMIN_USER="${ADMIN_USER:-vpnadmin}"
     if [[ -z "$ADMIN_PASS" ]]; then
       while true; do
-        read -r -s -p "后台登录密码（至少 12 位）: " ADMIN_PASS; echo
+        read -r -s -p "后台登录密码（至少 6 位）: " ADMIN_PASS; echo
         read -r -s -p "再次输入密码: " PASS_CONFIRM; echo
         [[ "$ADMIN_PASS" == "$PASS_CONFIRM" ]] || { warn "两次密码不一致，请重新输入。"; ADMIN_PASS=""; continue; }
         break
@@ -102,7 +102,7 @@ if [[ -n "$ADMIN_USER" ]]; then
   [[ "$ADMIN_USER" =~ ^[A-Za-z0-9_.-]{3,64}$ ]] || fail "管理员账号格式无效（3-64 位字母、数字、点、下划线或连字符）。"
 fi
 if [[ -n "$ADMIN_PASS" ]]; then
-  [[ ${#ADMIN_PASS} -ge 12 ]] || fail "管理员密码至少需要 12 位。"
+  [[ ${#ADMIN_PASS} -ge 6 ]] || fail "管理员密码至少需要 6 位。"
 fi
 
 HAD_DB=0
