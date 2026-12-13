@@ -46,6 +46,7 @@ type UserView struct {
 type Settings struct {
 	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
 	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort     int    `json:"l2tpPort" form:"l2tpPort"`
 	L2TPPSK      string `json:"l2tpPsk" form:"l2tpPsk"`
 	ServerID     string `json:"serverId" form:"serverId"`
 	ServerHost   string `json:"serverHost" form:"serverHost"`
@@ -249,9 +250,47 @@ func (m *Manager) GetSettings() (Settings, error) {
 	}
 	s.L2TPEnabled = l2tp == "true"
 	s.IKEv2Enabled = ikev2 == "true"
+	s.L2TPPort = 1701
 	s.ServerID = serverID
 	s.ServerHost = host
+
+	// Once VPN entries exist in the unified inbound list, that list is the
+	// source of truth for protocol enablement and the L2TP listening port.
+	inboundMode, err := m.getSetting("vpn_inbound_mode", "false")
+	if err != nil {
+		return s, err
+	}
+	if inboundMode == "true" {
+		s.L2TPEnabled = false
+		s.IKEv2Enabled = false
+		var inbounds []model.Inbound
+		if err = database.GetDB().Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
+			return s, err
+		}
+		now := time.Now().Unix() * 1000
+		for _, inbound := range inbounds {
+			if !inbound.Enable || (inbound.ExpiryTime > 0 && inbound.ExpiryTime <= now) || (inbound.Total > 0 && inbound.Up+inbound.Down >= inbound.Total) {
+				continue
+			}
+			switch inbound.Protocol {
+			case model.L2TP:
+				s.L2TPEnabled = true
+				s.L2TPPort = inbound.Port
+			case model.IKEv2:
+				s.IKEv2Enabled = true
+			}
+		}
+	}
 	return s, nil
+}
+
+func (m *Manager) UseInboundManagement() error {
+	return m.setSetting("vpn_inbound_mode", "true")
+}
+
+func (m *Manager) IsInboundManagementEnabled() bool {
+	value, err := m.getSetting("vpn_inbound_mode", "false")
+	return err == nil && value == "true"
 }
 
 func (m *Manager) SaveSettings(s Settings) error {
@@ -319,7 +358,11 @@ func (m *Manager) Apply() error {
 	if settings.L2TPEnabled {
 		conf.WriteString("\nconn vpn-ui-l2tp\n")
 		conf.WriteString("    keyexchange=ikev1\n    authby=secret\n    type=transport\n")
-		conf.WriteString("    left=%defaultroute\n    leftprotoport=17/1701\n")
+		if settings.L2TPPort < 1 || settings.L2TPPort > 65535 {
+			return fmt.Errorf("L2TP 入站端口无效: %d", settings.L2TPPort)
+		}
+		conf.WriteString("    left=%defaultroute\n")
+		conf.WriteString(fmt.Sprintf("    leftprotoport=17/%d\n", settings.L2TPPort))
 		conf.WriteString("    right=%any\n    rightprotoport=17/%any\n")
 		conf.WriteString("    ike=aes128-sha1-modp1024\n    esp=aes128-sha1\n")
 		conf.WriteString("    dpdaction=clear\n    dpddelay=30s\n    dpdtimeout=120s\n    rekey=no\n    forceencaps=yes\n    auto=add\n")
@@ -365,7 +408,7 @@ func (m *Manager) Apply() error {
 			wasActive, _ := serviceActive("xl2tpd")
 			if err = m.setSetting("l2tp_was_active", fmt.Sprint(wasActive)); err != nil { return err }
 		}
-		xl2tpd := "[global]\nport = 1701\n\n[lns default]\nip range = 10.10.0.10-10.10.0.200\nlocal ip = 10.10.0.1\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = vpn-ui-l2tp\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n"
+		xl2tpd := fmt.Sprintf("[global]\nport = %d\n\n[lns default]\nip range = 10.10.0.10-10.10.0.200\nlocal ip = 10.10.0.1\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = vpn-ui-l2tp\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n", settings.L2TPPort)
 		pppOptions := "ipcp-accept-local\nipcp-accept-remote\nms-dns 1.1.1.1\nms-dns 8.8.8.8\nrequire-mschap-v2\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nnoccp\nauth\nmtu 1280\nmru 1280\nlock\nconnect-delay 5000\n"
 		if err = writeManagedFile("/etc/xl2tpd/xl2tpd.conf", xl2tpd, 0644); err != nil { return err }
 		if err = writeManagedFile("/etc/ppp/options.xl2tpd", pppOptions, 0600); err != nil { return err }
@@ -402,6 +445,20 @@ func (m *Manager) Apply() error {
 	if err = restartUnit("strongswan-starter", "strongswan"); err != nil { return err }
 	if settings.L2TPEnabled {
 		if err = restartUnit("xl2tpd"); err != nil { return err }
+	}
+
+	// Dedicated firewall chain allows VPN-UI to remove stale VPN ports without
+	// touching firewall rules managed by the server administrator.
+	l2tpPort := 0
+	if settings.L2TPEnabled {
+		l2tpPort = settings.L2TPPort
+	}
+	firewallConfig := fmt.Sprintf("IPSEC_ENABLED=%t\nL2TP_PORT=%d\n", settings.L2TPEnabled || settings.IKEv2Enabled, l2tpPort)
+	if err = writeManagedFile("/etc/x-ui/vpn-ui-firewall.env", firewallConfig, 0600); err != nil {
+		return err
+	}
+	if err = restartUnit("vpn-ui-firewall.service"); err != nil {
+		return err
 	}
 	return nil
 }
