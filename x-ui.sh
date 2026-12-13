@@ -94,7 +94,7 @@ before_show_menu() {
 }
 
 install() {
-    bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/x-ui/master/install.sh)
+    bash /usr/local/x-ui/install.sh --upgrade
     if [[ $? == 0 ]]; then
         if [[ $# == 0 ]]; then
             start
@@ -128,16 +128,9 @@ uninstall() {
         fi
         return 0
     fi
-    systemctl stop x-ui
-    systemctl disable x-ui
-    rm /etc/systemd/system/x-ui.service -f
-    systemctl daemon-reload
-    systemctl reset-failed
-    rm /etc/x-ui/ -rf
-    rm /usr/local/x-ui/ -rf
-
+    bash /usr/local/x-ui/uninstall.sh --yes
     echo ""
-    echo -e "卸载成功，如果你想删除此脚本，则退出脚本后运行 ${green}rm /usr/bin/x-ui -f${plain} 进行删除"
+    echo -e "卸载完成；默认保留数据库和 VPN 配置。"
     echo ""
 
     if [[ $# == 0 ]]; then
@@ -153,8 +146,16 @@ reset_user() {
         fi
         return 0
     fi
-    /usr/local/x-ui/x-ui setting -username admin -password admin
-    echo -e "用户名和密码已重置为 ${green}admin${plain}，现在请重启面板"
+    read -r -p "请输入新的管理员账号: " new_username
+    read -r -s -p "请输入新的管理员密码（至少 12 位）: " new_password
+    echo
+    if [[ ${#new_password} -lt 12 || -z "$new_username" ]]; then
+        LOGE "账号不能为空，密码至少 12 位"
+        return 1
+    fi
+    /usr/local/x-ui/x-ui setting -username "$new_username" -password "$new_password"
+    unset new_password
+    echo -e "管理员账号密码已更新，现在请重启面板"
     confirm_restart
 }
 
