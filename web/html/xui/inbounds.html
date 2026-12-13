@@ -63,7 +63,7 @@
                                         <a-menu-item key="edit">
                                             <a-icon type="edit"></a-icon>编辑
                                         </a-menu-item>
-                                        <a-menu-item key="resetTraffic">
+                                        <a-menu-item v-if="!dbInbound.isVPN" key="resetTraffic">
                                             <a-icon type="retweet"></a-icon>重置流量
                                         </a-menu-item>
                                         <a-menu-item key="delete">
@@ -75,15 +75,20 @@
                                 </a-dropdown>
                             </template>
                             <template slot="protocol" slot-scope="text, dbInbound">
-                                <a-tag color="blue">[[ dbInbound.protocol ]]</a-tag>
+                                <a-tag :color="dbInbound.isVPN ? 'purple' : 'blue'">[[ dbInbound.isL2TP ? 'L2TP/IPsec' : (dbInbound.isIKEv2 ? 'IKEv2/IPSec PSK' : dbInbound.protocol) ]]</a-tag>
                             </template>
                             <template slot="traffic" slot-scope="text, dbInbound">
+                                <template v-if="dbInbound.isVPN">
+                                    <a-tag color="orange">用户流量见 VPN 用户管理</a-tag>
+                                </template>
+                                <template v-else>
                                 <a-tag color="blue">[[ sizeFormat(dbInbound.up) ]] / [[ sizeFormat(dbInbound.down) ]]</a-tag>
                                 <template v-if="dbInbound.total > 0">
                                     <a-tag v-if="dbInbound.up + dbInbound.down < dbInbound.total" color="cyan">[[ sizeFormat(dbInbound.total) ]]</a-tag>
                                     <a-tag v-else color="red">[[ sizeFormat(dbInbound.total) ]]</a-tag>
                                 </template>
                                 <a-tag v-else color="green">无限制</a-tag>
+                                </template>
                             </template>
                             <template slot="settings" slot-scope="text, dbInbound">
                                 <a-button type="link" @click="showInfo(dbInbound)">查看</a-button>
@@ -93,6 +98,12 @@
                                     <a-tag color="green">[[ inbounds[index].stream.network ]]</a-tag>
                                     <a-tag v-if="inbounds[index].stream.isTls" color="blue">tls</a-tag>
                                     <a-tag v-if="inbounds[index].stream.isXTls" color="blue">xtls</a-tag>
+                                </template>
+                                <template v-else-if="dbInbound.isL2TP">
+                                    <a-tag color="purple">strongSwan + xl2tpd</a-tag>
+                                </template>
+                                <template v-else-if="dbInbound.isIKEv2">
+                                    <a-tag color="purple">strongSwan</a-tag>
                                 </template>
                                 <template v-else>无</template>
                             </template>
