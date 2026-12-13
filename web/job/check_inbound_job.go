@@ -3,6 +3,7 @@ package job
 import (
 	"x-ui/logger"
 	"x-ui/web/service"
+	"x-ui/vpn"
 )
 
 type CheckInboundJob struct {
@@ -21,5 +22,11 @@ func (j *CheckInboundJob) Run() {
 	} else if count > 0 {
 		logger.Debugf("disabled %v inbounds", count)
 		j.xrayService.SetToNeedRestart()
+		manager := vpn.NewManager()
+		if manager.IsInboundManagementEnabled() {
+			if applyErr := manager.Apply(); applyErr != nil {
+				logger.Warning("apply VPN inbound expiry changes failed:", applyErr)
+			}
+		}
 	}
 }
