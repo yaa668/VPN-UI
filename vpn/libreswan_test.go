@@ -1,0 +1,127 @@
+package vpn
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestBuildXL2TPDConfigUsesCustomPortAndL2TPDServiceName(t *testing.T) {
+	got, err := buildXL2TPDConfig(1702)
+	if err != nil {
+		t.Fatalf("buildXL2TPDConfig() error = %v", err)
+	}
+	for _, want := range []string{
+		"port = 1702",
+		"ip range = 10.10.0.10-10.10.0.200",
+		"local ip = 10.10.0.1",
+		"name = l2tpd",
+		"pppoptfile = /etc/ppp/options.xl2tpd",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("xl2tpd config missing %q", want)
+		}
+	}
+}
+
+func TestBuildPPPOptionsUsesHwdsl2PatternWithoutLock(t *testing.T) {
+	got := buildPPPOptions()
+	for _, want := range []string{
+		"+mschap-v2",
+		"ipcp-accept-local",
+		"ipcp-accept-remote",
+		"mtu 1280",
+		"mru 1280",
+		"proxyarp",
+		"lcp-echo-failure 4",
+		"lcp-echo-interval 30",
+		"ms-dns 1.1.1.1",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("PPP options missing %q", want)
+		}
+	}
+	if strings.Contains(got, "\nlock\n") {
+		t.Fatal("PPP options must not contain the unsupported lock option")
+	}
+}
+
+func TestBuildCHAPSecretsUsesConsistentL2TPServiceName(t *testing.T) {
+	got := buildCHAPSecrets(map[string]string{
+		"zeta":  "password-z",
+		"alpha": "password-a",
+	})
+	if !strings.Contains(got, "\"alpha\" l2tpd \"password-a\" *") {
+		t.Fatalf("missing alpha CHAP entry: %s", got)
+	}
+	if !strings.Contains(got, "\"zeta\" l2tpd \"password-z\" *") {
+		t.Fatalf("missing zeta CHAP entry: %s", got)
+	}
+	if strings.Index(got, "alpha") > strings.Index(got, "zeta") {
+		t.Fatal("CHAP secrets should be sorted for deterministic configuration")
+	}
+}
+
+func TestBuildLibreswanConfigForL2TPIPsec(t *testing.T) {
+	settings := Settings{
+		L2TPEnabled:      true,
+		L2TPIPsecEnabled: true,
+		L2TPPort:         1701,
+		L2TPPSK:          "example-l2tp-psk-123456",
+	}
+	conf, secrets, err := buildLibreswanConfig(settings, nil)
+	if err != nil {
+		t.Fatalf("buildLibreswanConfig() error = %v", err)
+	}
+	for _, want := range []string{
+		"conn vpn-ui-l2tp-shared",
+		"conn vpn-ui-l2tp",
+		"leftprotoport=17/1701",
+		"rightprotoport=17/%any",
+		"authby=secret",
+		"also=vpn-ui-l2tp-shared",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("Libreswan L2TP config missing %q", want)
+		}
+	}
+	if !strings.Contains(secrets, "%any %any : PSK \"example-l2tp-psk-123456\"") {
+		t.Fatalf("missing L2TP PSK secret: %s", secrets)
+	}
+}
+
+func TestBuildLibreswanConfigForIKEv2PSK(t *testing.T) {
+	settings := Settings{
+		IKEv2Enabled:  true,
+		ServerID:      "vpn.example.com",
+		IKEv2Username: "mobile-user",
+		IKEv2PSK:      "example-ikev2-psk-123456",
+	}
+	conf, secrets, err := buildLibreswanConfig(settings, nil)
+	if err != nil {
+		t.Fatalf("buildLibreswanConfig() error = %v", err)
+	}
+	for _, want := range []string{
+		"conn vpn-ui-ikev2-psk",
+		"leftid=@vpn.example.com",
+		"rightaddresspool=10.20.0.10-10.20.0.200",
+		"ikev2=insist",
+		"authby=secret",
+		"modecfgdns=1.1.1.1,8.8.8.8",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("Libreswan IKEv2 config missing %q", want)
+		}
+	}
+	if !strings.Contains(secrets, "@vpn.example.com @mobile-user@vpn.example.com : PSK \"example-ikev2-psk-123456\"") {
+		t.Fatalf("missing per-inbound IKEv2 PSK secret: %s", secrets)
+	}
+}
+
+func TestLibreswanID(t *testing.T) {
+	if got := libreswanID("203.0.113.10"); got != "203.0.113.10" {
+		t.Fatalf("IP identity = %q", got)
+	}
+	if got := libreswanID("vpn.example.com"); got != "@vpn.example.com" {
+		t.Fatalf("FQDN identity = %q", got)
+	}
+}
