@@ -155,11 +155,11 @@
                     </div>
                     <div v-if="credentials.ikev2Enabled">
                         <a-divider orientation="left">IKEv2/IPSec PSK</a-divider>
-                        <p class="vpn-muted">iPhone：VPN 类型选择 IKEv2，远程 ID 填服务器标识，本地 ID 填用户名，共享密钥填该用户 PSK。Android：选择 IKEv2/IPSec PSK，按设备系统字段填写服务器、标识和 PSK。</p>
+                        <p class="vpn-muted">iPhone：VPN 类型选择 IKEv2，远程 ID 填服务器标识，本地 ID 填页面显示的 UserFQDN，共享密钥填该用户 PSK。Android：选择 IKEv2/IPSec PSK，按设备系统字段填写服务器、标识和 PSK。</p>
                         <a-form layout="vertical">
                             <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
                             <a-form-item label="远程标识 / Remote ID"><a-input :value="credentials.serverId" readonly></a-input></a-form-item>
-                            <a-form-item label="本地标识 / 用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
+                            <a-form-item label="本地标识 / Local ID"><a-input :value="credentials.localId" readonly></a-input></a-form-item>
                             <a-form-item label="共享密钥 / PSK"><a-input :value="credentials.ikev2Psk" readonly></a-input></a-form-item>
                         </a-form>
                         <a-button type="primary" @click="downloadMobileConfig">下载 iPhone 原生配置文件</a-button>
