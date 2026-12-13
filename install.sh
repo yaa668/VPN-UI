@@ -146,8 +146,32 @@ fi
 apt-get install -y "${BASE_PACKAGES[@]}"
 
 if [[ "$MIGRATED_STRONGSWAN" -eq 1 ]]; then
-  # strongSwan's charondebug directives are not Libreswan options. Keep the
-  # original file in the migration backup and install a clean Libreswan base.
+  # The old strongSwan snippets are backed up above. Move legacy top-level
+  # *.conf / *.secrets files out of Libreswan's include glob so incompatible
+  # directives or stale PSKs cannot break the new backend.
+  if [[ -d /etc/ipsec.d ]]; then
+    LEGACY_IPSEC_SNIPPETS="$IPSEC_BACKUP_DIR/disabled-ipsec.d"
+    mkdir -p "$LEGACY_IPSEC_SNIPPETS"
+    while IFS= read -r -d '' legacy_file; do
+      mv -- "$legacy_file" "$LEGACY_IPSEC_SNIPPETS/"
+    done < <(find /etc/ipsec.d -maxdepth 1 \( -type f -o -type l \) \
+      \( -name '*.conf' -o -name '*.secrets' \) -print0)
+  fi
+
+  # The previous secrets file is preserved in the backup. Start with an empty
+  # Libreswan secrets file; VPN-UI will write current encrypted DB credentials
+  # into its managed block when the panel starts and applies enabled inbounds.
+  cat >/etc/ipsec.secrets <<'IPSEC_SECRETS'
+# Managed PSK entries are written by VPN-UI.
+IPSEC_SECRETS
+  chmod 0600 /etc/ipsec.secrets
+
+  # Keep Libreswan stopped until VPN-UI has regenerated configuration from
+  # the existing inbound database. The panel will enable it when required.
+  systemctl disable --now ipsec.service 2>/dev/null || true
+
+  # strongSwan's charondebug directives are not Libreswan options. Install a
+  # clean base config; only the new VPN-UI snippet remains in the include glob.
   cat >/etc/ipsec.conf <<'IPSEC'
 config setup
     uniqueids=no
