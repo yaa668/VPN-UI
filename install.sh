@@ -153,7 +153,7 @@ else
   curl -fL --retry 3 --connect-timeout 15 "https://github.com/vaxilu/x-ui/releases/download/${UPSTREAM_VERSION}/x-ui-linux-${ARCH}.tar.gz" -o "$ARCHIVE"
   mkdir -p "$TMP_DIR/upstream"
   tar -xzf "$ARCHIVE" -C "$TMP_DIR/upstream"
-  UPSTREAM_ROOT="$(find "$TMP_DIR/upstream" -type f -name x-ui.sh -printf '%h\\n' | head -n 1)"
+  UPSTREAM_ROOT="$(find "$TMP_DIR/upstream" -type f -name x-ui.sh -printf '%h\n' | head -n 1)"
   [[ -n "$UPSTREAM_ROOT" && -d "$UPSTREAM_ROOT/bin" ]] || fail "无法识别原版 x-ui 运行资源压缩包。"
   [[ -x "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" || -f "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" ]] || fail "上游压缩包缺少当前架构的 Xray 程序。"
 
