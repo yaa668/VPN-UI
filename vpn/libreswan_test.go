@@ -212,7 +212,7 @@ func TestHasPPPControlCharacters(t *testing.T) {
 func TestValidateRequiredCredentialAllowsArbitraryNonEmptyPrintableValues(t *testing.T) {
 	values := []string{
 		strings.Repeat("x", 512),
-		" user name !@#$%^&*()[]{};:'\\",./? ",
+		` user name !@#$%^&*()[]{};:'",./? `,
 		"   ",
 		"用户名-密码-测试",
 	}
