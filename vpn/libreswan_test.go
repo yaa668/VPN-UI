@@ -192,3 +192,12 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 		t.Fatalf("pppd rejected generated options: %s: %v", strings.TrimSpace(string(out)), err)
 	}
 }
+
+func TestHasPPPControlCharacters(t *testing.T) {
+	if hasPPPControlCharacters("username with spaces & punctuation!") {
+		t.Fatal("printable credentials should be accepted")
+	}
+	if !hasPPPControlCharacters("bad\nusername") {
+		t.Fatal("newline must be rejected to prevent PPP config injection")
+	}
+}
