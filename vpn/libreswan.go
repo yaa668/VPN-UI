@@ -204,7 +204,7 @@ func validatePPPOptions() error {
 	if _, err := exec.LookPath("pppd"); err != nil {
 		return errors.New("未检测到 pppd，请安装 Debian ppp 软件包")
 	}
-	out, err := exec.Command("pppd", "dryrun", "file", "/etc/ppp/options.xl2tpd").CombinedOutput()
+	out, err := exec.Command("pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("PPP 配置校验失败: %s: %w", strings.TrimSpace(string(out)), err)
 	}
