@@ -122,12 +122,12 @@ apt-get update
 # conflicting daemon packages; VPN-UI regenerates only its own managed files.
 SWAN_PACKAGES=()
 while IFS= read -r package; do
-  package_name="\${package%%:*}"
+  package_name="${package%%:*}"
   case "$package_name" in
     strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name") ;;
   esac
-done < <(dpkg-query -W -f='\${binary:Package}\n' 2>/dev/null || true)
-if (( \${#SWAN_PACKAGES[@]} > 0 )); then
+done < <(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null || true)
+if (( ${#SWAN_PACKAGES[@]} > 0 )); then
   IPSEC_BACKUP_DIR="/root/vpn-ui-backups/ipsec-before-libreswan-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$IPSEC_BACKUP_DIR"
   for item in /etc/ipsec.conf /etc/ipsec.secrets /etc/ipsec.d; do
@@ -135,14 +135,14 @@ if (( \${#SWAN_PACKAGES[@]} > 0 )); then
   done
   log "已备份原 strongSwan 配置到 $IPSEC_BACKUP_DIR。"
   systemctl stop strongswan-starter.service strongswan.service 2>/dev/null || true
-  apt-get remove -y "\${SWAN_PACKAGES[@]}"
+  apt-get remove -y "${SWAN_PACKAGES[@]}"
 fi
 
 BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps)
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
-apt-get install -y "\${BASE_PACKAGES[@]}"
+apt-get install -y "${BASE_PACKAGES[@]}"
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
