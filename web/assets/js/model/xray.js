@@ -1149,9 +1149,6 @@ Inbound.VPNSettings = class extends Inbound.Settings {
     }
 
     static fromJson(protocol, json={}) {
-        if (protocol !== Protocols.L2TP) {
-            return new Inbound.VPNSettings(protocol);
-        }
         return new Inbound.VPNSettings(
             protocol,
             json.username || '',
@@ -1164,17 +1161,24 @@ Inbound.VPNSettings = class extends Inbound.Settings {
     }
 
     toJson() {
-        if (this.protocol !== Protocols.L2TP) {
-            return {};
+        if (this.protocol === Protocols.L2TP) {
+            return {
+                username: this.username,
+                password: this.password,
+                passwordSet: this.passwordSet,
+                ipsecEnabled: this.ipsecEnabled,
+                psk: this.psk,
+                pskSet: this.pskSet,
+            };
         }
-        return {
-            username: this.username,
-            password: this.password,
-            passwordSet: this.passwordSet,
-            ipsecEnabled: this.ipsecEnabled,
-            psk: this.psk,
-            pskSet: this.pskSet,
-        };
+        if (this.protocol === Protocols.IKEV2) {
+            return {
+                username: this.username,
+                psk: this.psk,
+                pskSet: this.pskSet,
+            };
+        }
+        return {};
     }
 };
 
