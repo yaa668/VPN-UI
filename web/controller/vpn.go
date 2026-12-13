@@ -90,7 +90,7 @@ func (a *VPNController) toggleUser(c *gin.Context) {
 	var input struct {
 		Enabled bool `json:"enabled" form:"enabled"`
 	}
-	if err := c.ShouldBindJSON(&input); err != nil {
+	if err := c.ShouldBind(&input); err != nil {
 		jsonMsg(c, "修改 VPN 用户状态", err)
 		return
 	}
