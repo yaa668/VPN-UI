@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-IPTABLES="\${IPTABLES:-iptables}"
+IPTABLES="${IPTABLES:-iptables}"
 command -v "$IPTABLES" >/dev/null 2>&1 || { echo "iptables is not installed" >&2; exit 1; }
 command -v ip >/dev/null 2>&1 || { echo "iproute2 is not installed" >&2; exit 1; }
 
@@ -107,9 +107,9 @@ fi
 sysctl -q -w net.ipv4.ip_forward=1
 sysctl -q -w net.ipv4.conf.all.rp_filter=0
 sysctl -q -w net.ipv4.conf.default.rp_filter=0
-sysctl -q -w "net.ipv4.conf.\${WAN_IF}.rp_filter=0"
+sysctl -q -w "net.ipv4.conf.${WAN_IF}.rp_filter=0"
 sysctl -q -w net.ipv4.conf.all.accept_redirects=0
 sysctl -q -w net.ipv4.conf.default.accept_redirects=0
 sysctl -q -w net.ipv4.conf.all.send_redirects=0
 sysctl -q -w net.ipv4.conf.default.send_redirects=0
-sysctl -q -w "net.ipv4.conf.\${WAN_IF}.send_redirects=0"
+sysctl -q -w "net.ipv4.conf.${WAN_IF}.send_redirects=0"
