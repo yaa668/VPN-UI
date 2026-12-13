@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: vpn-ui-l2tp-package-${{ github.ref }}
@@ -110,12 +110,22 @@ jobs:
           sha256sum vpn-ui.tar.gz | tee vpn-ui.tar.gz.sha256
           ls -lh vpn-ui.tar.gz vpn-ui.tar.gz.sha256
 
-      - name: Upload deployment package
-        uses: actions/upload-artifact@v4
+      - name: Publish private deployment candidate
+        uses: softprops/action-gh-release@v2
         with:
-          name: vpn-ui-l2tp-hwdsl2-${{ github.sha }}
-          path: |
+          tag_name: l2tp-hwdsl2-rc-${{ github.sha }}
+          name: VPN-UI L2TP hwdsl2 deployment candidate (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          body: |
+            Private deployment candidate built from `feature/l2tp-hwdsl2-rebuild`.
+
+            Automated source tests and AMD64/ARM64 packaging completed. This is a release candidate, not a production certification: complete the Debian 12 PPP, IPsec handshake, DNS, NAT and real-client Internet tests before production use.
+          draft: false
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: |
             vpn-ui.tar.gz
             vpn-ui.tar.gz.sha256
-          if-no-files-found: error
-          retention-days: 30
