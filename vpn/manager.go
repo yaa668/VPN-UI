@@ -805,6 +805,9 @@ func (m *Manager) Apply() error {
 	}
 
 	if ipsecEnabled {
+		if out, enableErr := exec.Command("systemctl", "enable", "ipsec").CombinedOutput(); enableErr != nil {
+			return fmt.Errorf("启用 Libreswan 开机启动失败: %s", strings.TrimSpace(string(out)))
+		}
 		if active, _ := serviceActive("ipsec"); !active || ipsecConfigChanged {
 			if err = restartUnit("ipsec"); err != nil {
 				return err
@@ -816,6 +819,7 @@ func (m *Manager) Apply() error {
 		}
 	} else {
 		_ = exec.Command("systemctl", "stop", "ipsec").Run()
+		_ = exec.Command("systemctl", "disable", "ipsec").Run()
 	}
 
 	if settings.L2TPEnabled {
