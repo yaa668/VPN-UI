@@ -233,7 +233,7 @@ else
 fi
 echo "命令行管理：x-ui"
 echo "日志查看：journalctl -u x-ui -f"
-echo "VPN 协议：L2TP/IPsec、IKEv2/IPSec PSK"
-echo "请在云服务器安全组放行面板 TCP 端口，以及 VPN UDP 500、4500；启用 L2TP 时另需 UDP 1701。"
+echo "VPN 协议：L2TP（默认无 IPsec，可选 PSK 加密）、IKEv2/IPSec PSK"
+echo "请按实际启用的协议在云服务器安全组放行端口：普通 L2TP 为所设 UDP 端口（默认 1701）；启用 L2TP/IPsec 或 IKEv2 时还需 UDP 500、4500。"
 echo "注意：IKEv2 PSK 的手机连接参数在 VPN-UI 后台的“VPN 协议管理”页面配置。"
 echo
