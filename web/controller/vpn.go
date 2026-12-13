@@ -69,6 +69,7 @@ func (a *VPNController) listUsers(c *gin.Context) {
 }
 
 func (a *VPNController) credentials(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		jsonMsg(c, "获取 VPN 连接参数", errInvalidVPNUserID())
@@ -79,6 +80,7 @@ func (a *VPNController) credentials(c *gin.Context) {
 }
 
 func (a *VPNController) mobileConfig(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		jsonMsg(c, "生成 iPhone 配置", errInvalidVPNUserID())
