@@ -7,6 +7,8 @@ const Protocols = {
     MTPROTO: 'mtproto',
     SOCKS: 'socks',
     HTTP: 'http',
+    L2TP: 'l2tp',
+    IKEV2: 'ikev2',
 };
 
 const VmessMethods = {
@@ -623,9 +625,26 @@ class Inbound extends XrayCommonClass {
         return this._protocol;
     }
 
+    get isL2TP() {
+        return this.protocol === Protocols.L2TP;
+    }
+
+    get isIKEv2() {
+        return this.protocol === Protocols.IKEV2;
+    }
+
+    get isVPN() {
+        return this.isL2TP || this.isIKEv2;
+    }
+
     set protocol(protocol) {
         this._protocol = protocol;
         this.settings = Inbound.Settings.getSettings(protocol);
+        if (protocol === Protocols.L2TP) {
+            this.port = 1701;
+        } else if (protocol === Protocols.IKEV2) {
+            this.port = 500;
+        }
         if (protocol === Protocols.TROJAN) {
             this.tls = true;
         }
@@ -1091,6 +1110,8 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.MTPROTO: return new Inbound.MtprotoSettings(protocol);
             case Protocols.SOCKS: return new Inbound.SocksSettings(protocol);
             case Protocols.HTTP: return new Inbound.HttpSettings(protocol);
+            case Protocols.L2TP:
+            case Protocols.IKEV2: return new Inbound.VPNSettings(protocol);
             default: return null;
         }
     }
@@ -1105,8 +1126,24 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.MTPROTO: return Inbound.MtprotoSettings.fromJson(json);
             case Protocols.SOCKS: return Inbound.SocksSettings.fromJson(json);
             case Protocols.HTTP: return Inbound.HttpSettings.fromJson(json);
+            case Protocols.L2TP:
+            case Protocols.IKEV2: return Inbound.VPNSettings.fromJson(protocol, json);
             default: return null;
         }
+    }
+
+    toJson() {
+        return {};
+    }
+};
+
+Inbound.VPNSettings = class extends Inbound.Settings {
+    constructor(protocol) {
+        super(protocol);
+    }
+
+    static fromJson(protocol, json={}) {
+        return new Inbound.VPNSettings(protocol);
     }
 
     toJson() {
