@@ -282,3 +282,8 @@ func hasPPPControlCharacters(value string) bool {
 	}
 	return false
 }
+
+func pppDeviceReady() bool {
+	info, err := os.Stat("/dev/ppp")
+	return err == nil && info.Mode()&os.ModeDevice != 0
+}
