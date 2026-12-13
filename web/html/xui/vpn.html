@@ -103,7 +103,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="vpn-muted" style="margin-top:10px">新增或修改用户后，请点击“应用配置并重启 VPN 服务”，使认证配置同步到服务器。流量统计将在后续采集器接入后显示真实用户数据，当前不会伪造流量值。</div>
+                    <div class="vpn-muted" style="margin-top:10px">新增、修改、禁用或删除 VPN 用户，以及修改服务器 PSK 后，系统会自动同步 PPP / IPsec 认证配置并重启相关服务。若客户端仍无法连接，可点击上方按钮手动重新应用。流量统计将在后续采集器接入后显示真实用户数据，当前不会伪造流量值。</div>
                 </a-card>
 
                 <a-modal :visible="userModalVisible" :title="userForm.id ? '编辑 VPN 用户' : '添加 VPN 用户'"
