@@ -15,6 +15,7 @@ import (
 	"x-ui/web"
 	"x-ui/web/global"
 	"x-ui/web/service"
+	"x-ui/vpn"
 
 	"github.com/op/go-logging"
 )
@@ -38,6 +39,18 @@ func runWebServer() {
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
 		log.Fatal(err)
+	}
+
+	// Re-apply active VPN configuration on every panel start. This repairs
+	// stale PPP CHAP secrets / IPsec settings after upgrades or server reboots.
+	vpnManager := vpn.NewManager()
+	vpnSettings, vpnSettingsErr := vpnManager.GetSettings()
+	if vpnSettingsErr != nil {
+		logger.Warning("load VPN settings on startup failed:", vpnSettingsErr)
+	} else if vpnSettings.L2TPEnabled || vpnSettings.IKEv2Enabled {
+		if applyErr := vpnManager.Apply(); applyErr != nil {
+			logger.Warning("re-apply VPN configuration on startup failed:", applyErr)
+		}
 	}
 
 	var server *web.Server
