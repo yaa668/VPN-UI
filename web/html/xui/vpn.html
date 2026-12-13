@@ -100,6 +100,7 @@
                                     <td>[[formatExpiry(u.expiryTime)]]</td>
                                     <td>[[formatBytes(u.uploadBytes + u.downloadBytes)]] / [[u.totalBytes > 0 ? formatBytes(u.totalBytes) : '不限']]</td>
                                     <td>
+                                        <a-button size="small" @click="showCredentials(u)">连接参数</a-button>
                                         <a-button size="small" @click="editUser(u)">编辑</a-button>
                                         <a-button size="small" @click="toggleUser(u)">[[u.enabled ? '禁用' : '启用']]</a-button>
                                         <a-popconfirm title="确定删除该用户？" @confirm="deleteUser(u)">
@@ -141,6 +142,29 @@
                         </a-form-item>
                     </a-form>
                 </a-modal>
+                <a-modal :visible="credentialsVisible" title="VPN 客户端连接参数" :footer="null" @cancel="credentialsVisible=false">
+                    <div v-if="credentials.l2tpEnabled">
+                        <a-divider orientation="left">L2TP/IPsec</a-divider>
+                        <p class="vpn-muted">手机或电脑选择 L2TP/IPsec PSK。</p>
+                        <a-form layout="vertical">
+                            <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
+                            <a-form-item label="用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
+                            <a-form-item label="用户密码"><a-input :value="credentials.l2tpPassword" readonly></a-input></a-form-item>
+                            <a-form-item label="IPsec 预共享密钥"><a-input :value="credentials.l2tpPsk" readonly></a-input></a-form-item>
+                        </a-form>
+                    </div>
+                    <div v-if="credentials.ikev2Enabled">
+                        <a-divider orientation="left">IKEv2/IPSec PSK</a-divider>
+                        <p class="vpn-muted">iPhone：VPN 类型选择 IKEv2，远程 ID 填服务器标识，本地 ID 填用户名，共享密钥填该用户 PSK。Android：选择 IKEv2/IPSec PSK，按设备系统字段填写服务器、标识和 PSK。</p>
+                        <a-form layout="vertical">
+                            <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
+                            <a-form-item label="远程标识 / Remote ID"><a-input :value="credentials.serverId" readonly></a-input></a-form-item>
+                            <a-form-item label="本地标识 / 用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
+                            <a-form-item label="共享密钥 / PSK"><a-input :value="credentials.ikev2Psk" readonly></a-input></a-form-item>
+                        </a-form>
+                    </div>
+                    <div v-if="!credentials.serverHost" class="vpn-muted">尚未设置服务器地址，请先在 VPN 协议管理页填写服务器 IP 或域名。</div>
+                </a-modal>
             </a-spin>
         </a-layout-content>
     </a-layout>
@@ -155,6 +179,8 @@
             spinning: false,
             savingUser: false,
             userModalVisible: false,
+            credentialsVisible: false,
+            credentials: {},
             users: [],
             status: {ipsecActive:false, xl2tpdActive:false},
             settings: {l2tpEnabled:false, ikev2Enabled:false, l2tpPsk:'', serverId:'vpn-ui-server', serverHost:''},
@@ -227,6 +253,17 @@
                 const msg = await HttpUtil.post('/xui/vpn/api/users/toggle/' + u.id, {enabled:!u.enabled});
                 if (msg.success) { await this.loadUsers(); }
                 else this.$message.error(msg.msg);
+            },
+            async showCredentials(u) {
+                this.spinning = true;
+                const msg = await HttpUtil.post('/xui/vpn/api/users/credentials/' + u.id);
+                this.spinning = false;
+                if (msg.success) {
+                    this.credentials = msg.obj || {};
+                    this.credentialsVisible = true;
+                } else {
+                    this.$message.error(msg.msg);
+                }
             },
             formatBytes(value) {
                 if (!value) return '0 B';
