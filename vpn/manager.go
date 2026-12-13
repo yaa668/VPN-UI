@@ -1,6 +1,8 @@
 package vpn
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -232,19 +234,10 @@ func (m *Manager) SaveSettings(s Settings) error {
 
 func generateSecret(bytes int) (string, error) {
 	b := make([]byte, bytes)
-	if _, err := os.ReadFull(randReader{}, b); err != nil { return "", err }
-	return hexEncode(b), nil
-}
-
-// randReader delegates to crypto/rand without exposing mutable package state.
-type randReader struct{}
-func (randReader) Read(p []byte) (int, error) { return randRead(p) }
-
-func hexEncode(b []byte) string {
-	const hex = "0123456789abcdef"
-	out := make([]byte, len(b)*2)
-	for i, v := range b { out[i*2] = hex[v>>4]; out[i*2+1] = hex[v&15] }
-	return string(out)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func (m *Manager) Status() ServiceStatus {
@@ -299,7 +292,7 @@ func (m *Manager) Apply() error {
 		secrets.WriteString(fmt.Sprintf(": PSK %q\n", settings.L2TPPSK))
 	}
 	for _, user := range users {
-		if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().UnixMilli()) || !user.IKEv2Enabled || !settings.IKEv2Enabled { continue }
+		if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.IKEv2Enabled || !settings.IKEv2Enabled { continue }
 		psk, decErr := DecryptSecret(user.PSKCipher)
 		if decErr != nil { return fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, decErr) }
 		secrets.WriteString(fmt.Sprintf("@%s @%s : PSK %q\n", settings.ServerID, user.Username, psk))
