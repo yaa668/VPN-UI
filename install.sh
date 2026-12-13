@@ -48,6 +48,22 @@ case "$ARCH" in
   *) fail "暂不支持 CPU 架构：$ARCH" ;;
 esac
 
+# The universal vpn-ui.tar.gz contains prebuilt panel and Xray binaries for
+# both supported architectures. Source installs can still fall back to build.
+PREBUILT_DIR="$SCRIPT_DIR/dist/linux-$ARCH"
+PREBUILT_APP="$PREBUILT_DIR/x-ui"
+PREBUILT_BIN_DIR="$PREBUILT_DIR/bin"
+USE_PREBUILT=0
+if [[ -x "$PREBUILT_APP" &&
+      -x "$PREBUILT_BIN_DIR/xray-linux-$ARCH" &&
+      -s "$PREBUILT_BIN_DIR/geoip.dat" &&
+      -s "$PREBUILT_BIN_DIR/geosite.dat" ]]; then
+  USE_PREBUILT=1
+  log "检测到 Linux $ARCH 预编译程序，将直接安装，无需在服务器编译。"
+else
+  log "未检测到完整预编译程序包，将使用源码编译安装模式。"
+fi
+
 if [[ -f "$DB_FILE" && $UPGRADE -eq 1 && -z "$PANEL_PORT$BASE_PATH$ADMIN_USER$ADMIN_PASS" ]]; then
   log "检测到已有 x-ui 数据库，升级时保留原端口、访问路径和管理员账号。"
 else
@@ -99,7 +115,11 @@ fi
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl
+BASE_PACKAGES=(ca-certificates curl wget tar unzip strongswan xl2tpd ppp iptables iproute2 openssl)
+if [[ "$USE_PREBUILT" -eq 0 ]]; then
+  BASE_PACKAGES+=(git build-essential pkg-config golang-go)
+fi
+apt-get install -y "${BASE_PACKAGES[@]}"
 apt-get install -y strongswan-starter 2>/dev/null || true
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
@@ -107,10 +127,6 @@ apt-get install -y strongswan-starter 2>/dev/null || true
 if [[ $HAD_DB -eq 0 && $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
   systemctl disable --now xl2tpd 2>/dev/null || true
 fi
-
-if ! command -v go >/dev/null 2>&1; then fail "Go 工具链安装失败。"; fi
-GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
-log "使用 Go ${GO_VERSION} 编译 VPN-UI。"
 
 TMP_DIR="$(mktemp -d /tmp/vpn-ui-install.XXXXXX)"
 cleanup(){ rm -rf "$TMP_DIR"; }
@@ -123,26 +139,36 @@ if [[ -f "$DB_FILE" ]]; then
   log "已备份现有面板数据库。"
 fi
 
-log "下载原版 x-ui 0.3.2 运行资源（Xray 和 Geo 数据）。"
-ARCHIVE="$TMP_DIR/x-ui-linux-${ARCH}.tar.gz"
-curl -fL --retry 3 --connect-timeout 15 "https://github.com/vaxilu/x-ui/releases/download/${UPSTREAM_VERSION}/x-ui-linux-${ARCH}.tar.gz" -o "$ARCHIVE"
-mkdir -p "$TMP_DIR/upstream"
-tar -xzf "$ARCHIVE" -C "$TMP_DIR/upstream"
-UPSTREAM_ROOT="$(find "$TMP_DIR/upstream" -type f -name x-ui.sh -printf '%h\n' | head -n 1)"
-[[ -n "$UPSTREAM_ROOT" && -d "$UPSTREAM_ROOT/bin" ]] || fail "无法识别原版 x-ui 运行资源压缩包。"
-[[ -x "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" || -f "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" ]] || fail "上游压缩包缺少当前架构的 Xray 程序。"
+if [[ "$USE_PREBUILT" -eq 1 ]]; then
+  log "使用程序包内 Linux $ARCH 预编译面板和 Xray 运行文件。"
+  install -m 0755 "$PREBUILT_APP" "$TMP_DIR/x-ui"
+  RUNTIME_BIN_DIR="$PREBUILT_BIN_DIR"
+else
+  if ! command -v go >/dev/null 2>&1; then fail "Go 工具链安装失败。"; fi
+  GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
+  log "使用 Go ${GO_VERSION} 编译 VPN-UI。"
 
-log "编译保留原版功能并扩展 VPN 管理的面板程序。"
-cd "$SCRIPT_DIR"
-gofmt -w $(find . -type f -name '*.go' -not -path './.git/*')
-go mod download
-GOMAXPROCS=2 go build -p 1 -trimpath -o "$TMP_DIR/x-ui" .
+  log "下载原版 x-ui 0.3.2 运行资源（Xray 和 Geo 数据）。"
+  ARCHIVE="$TMP_DIR/x-ui-linux-${ARCH}.tar.gz"
+  curl -fL --retry 3 --connect-timeout 15 "https://github.com/vaxilu/x-ui/releases/download/${UPSTREAM_VERSION}/x-ui-linux-${ARCH}.tar.gz" -o "$ARCHIVE"
+  mkdir -p "$TMP_DIR/upstream"
+  tar -xzf "$ARCHIVE" -C "$TMP_DIR/upstream"
+  UPSTREAM_ROOT="$(find "$TMP_DIR/upstream" -type f -name x-ui.sh -printf '%h\\n' | head -n 1)"
+  [[ -n "$UPSTREAM_ROOT" && -d "$UPSTREAM_ROOT/bin" ]] || fail "无法识别原版 x-ui 运行资源压缩包。"
+  [[ -x "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" || -f "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" ]] || fail "上游压缩包缺少当前架构的 Xray 程序。"
+
+  log "编译保留原版功能并扩展 VPN 管理的面板程序。"
+  cd "$SCRIPT_DIR"
+  go mod download
+  GOMAXPROCS=2 go build -p 1 -trimpath -o "$TMP_DIR/x-ui" .
+  RUNTIME_BIN_DIR="$UPSTREAM_ROOT/bin"
+fi
 
 log "安装程序文件。"
 systemctl stop x-ui 2>/dev/null || true
 mkdir -p "$INSTALL_DIR/bin" /etc/x-ui
 install -m 0755 "$TMP_DIR/x-ui" "$INSTALL_DIR/x-ui"
-cp -a "$UPSTREAM_ROOT/bin/." "$INSTALL_DIR/bin/"
+cp -a "$RUNTIME_BIN_DIR/." "$INSTALL_DIR/bin/"
 cp -a "$SCRIPT_DIR/config" "$INSTALL_DIR/"
 cp -a "$SCRIPT_DIR/vpn" "$INSTALL_DIR/"
 install -m 0644 "$SCRIPT_DIR/x-ui.service" /etc/systemd/system/x-ui.service
