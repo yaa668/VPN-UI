@@ -141,7 +141,7 @@ func (a *VPNController) mobileConfig(c *gin.Context) {
 			"</dict></plist>\n",
 		escape(credentials.Username), vpnUUID, escape(credentials.Username),
 		escape(credentials.ServerHost), escape(credentials.ServerID),
-		escape(credentials.Username), escape(credentials.IKEv2PSK),
+		escape(credentials.LocalID), escape(credentials.IKEv2PSK),
 		escape(credentials.Username), profileUUID,
 	)
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"vpn-ui-%s.mobileconfig\"", credentials.Username))
