@@ -175,9 +175,6 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 	if err != nil {
 		t.Skip("pppd is not installed in this environment")
 	}
-	if _, err := os.Stat("/dev/ppp"); os.IsNotExist(err) {
-		t.Skip("this container has no /dev/ppp device; parser validation is performed on hosts with PPP kernel support")
-	}
 	path := filepath.Join(t.TempDir(), "options.xl2tpd")
 	if err := os.WriteFile(path, []byte(buildPPPOptions()), 0600); err != nil {
 		t.Fatal(err)
@@ -192,6 +189,12 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 	}
 	out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
 	if err != nil {
+		// In unprivileged containers the PPP kernel device may be unavailable.
+		// pppd reaches this error only after parsing the options file, so this
+		// still verifies option syntax without requiring /dev/ppp in CI.
+		if strings.Contains(string(out), "Couldn't open the /dev/ppp device") {
+			return
+		}
 		t.Fatalf("pppd rejected generated options: %s: %v", strings.TrimSpace(string(out)), err)
 	}
 }
