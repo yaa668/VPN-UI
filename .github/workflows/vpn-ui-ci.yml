@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/l2tp-ikev2
+      - feature/l2tp-hwdsl2-rebuild
       - main
   pull_request:
     branches:
