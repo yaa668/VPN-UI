@@ -77,6 +77,7 @@ else
     if [[ -z "$ADMIN_PASS" ]]; then
       while true; do
         read -r -s -p "后台登录密码（至少 6 位）: " ADMIN_PASS; echo
+        [[ ${#ADMIN_PASS} -ge 6 ]] || { warn "管理员密码至少需要 6 位，请重新输入。"; ADMIN_PASS=""; continue; }
         read -r -s -p "再次输入密码: " PASS_CONFIRM; echo
         [[ "$ADMIN_PASS" == "$PASS_CONFIRM" ]] || { warn "两次密码不一致，请重新输入。"; ADMIN_PASS=""; continue; }
         break
