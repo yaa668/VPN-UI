@@ -18,7 +18,7 @@ rm -rf /usr/local/x-ui
 if [[ $PURGE -eq 1 ]]; then
   rm -f /etc/ipsec.d/vpn-ui.conf /etc/ipsec.d/vpn-ui.secrets
   rm -f /etc/xl2tpd/xl2tpd.conf.vpn-ui.bak /etc/ppp/options.xl2tpd.vpn-ui.bak
-  rm -f /etc/x-ui/x-ui.db
+  rm -f /etc/x-ui/x-ui.db /etc/x-ui/vpn-credentials.key
   rm -f /etc/sysctl.d/99-vpn-ui.conf
   echo "VPN-UI 程序及指定数据已删除；系统依赖包未自动卸载。"
 else
