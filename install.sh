@@ -121,10 +121,11 @@ apt-get update
 # hwdsl2/setup-ipsec-vpn. Preserve the old configuration before removing the
 # conflicting daemon packages; VPN-UI regenerates only its own managed files.
 SWAN_PACKAGES=()
+MIGRATED_STRONGSWAN=0
 while IFS= read -r package; do
-  package_name="${package%%:*}"
+  package_name="\${package%%:*}"
   case "$package_name" in
-    strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name") ;;
+    strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name"); MIGRATED_STRONGSWAN=1 ;;
   esac
 done < <(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null || true)
 if (( ${#SWAN_PACKAGES[@]} > 0 )); then
@@ -142,7 +143,19 @@ BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
-apt-get install -y "${BASE_PACKAGES[@]}"
+apt-get install -y "\${BASE_PACKAGES[@]}"
+
+if [[ "$MIGRATED_STRONGSWAN" -eq 1 ]]; then
+  # strongSwan's charondebug directives are not Libreswan options. Keep the
+  # original file in the migration backup and install a clean Libreswan base.
+  cat >/etc/ipsec.conf <<'IPSEC'
+config setup
+    uniqueids=no
+    ikev1-policy=accept
+
+include /etc/ipsec.d/*.conf
+IPSEC
+fi
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
