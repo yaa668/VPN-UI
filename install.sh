@@ -253,7 +253,6 @@ sysctl --system >/dev/null
 systemctl daemon-reload
 systemctl enable x-ui
 systemctl enable vpn-ui-firewall.service
-systemctl enable ipsec 2>/dev/null || true
 systemctl restart vpn-ui-firewall.service
 systemctl restart x-ui
 
