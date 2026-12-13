@@ -9,6 +9,7 @@ type XUIController struct {
 
 	inboundController *InboundController
 	settingController *SettingController
+	vpnController     *VPNController
 }
 
 func NewXUIController(g *gin.RouterGroup) *XUIController {
@@ -27,6 +28,7 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 
 	a.inboundController = NewInboundController(g)
 	a.settingController = NewSettingController(g)
+	a.vpnController = NewVPNController(g)
 }
 
 func (a *XUIController) index(c *gin.Context) {
