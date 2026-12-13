@@ -123,7 +123,7 @@ apt-get update
 SWAN_PACKAGES=()
 MIGRATED_STRONGSWAN=0
 while IFS= read -r package; do
-  package_name="\${package%%:*}"
+  package_name="${package%%:*}"
   case "$package_name" in
     strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name"); MIGRATED_STRONGSWAN=1 ;;
   esac
@@ -143,7 +143,7 @@ BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
-apt-get install -y "\${BASE_PACKAGES[@]}"
+apt-get install -y "${BASE_PACKAGES[@]}"
 
 if [[ "$MIGRATED_STRONGSWAN" -eq 1 ]]; then
   # strongSwan's charondebug directives are not Libreswan options. Keep the
