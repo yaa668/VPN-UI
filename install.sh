@@ -99,7 +99,8 @@ fi
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl\napt-get install -y strongswan-starter 2>/dev/null || true
+apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl
+apt-get install -y strongswan-starter 2>/dev/null || true
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
