@@ -37,8 +37,8 @@
                     </a-col>
                     <a-col :xs="24" :lg="12" class="vpn-section">
                         <a-card title="统一入站管理" :bordered="false">
-                            <p>VPN 监听端口和 L2TP 用户名、密码统一在左侧“入站列表”添加或编辑。L2TP 默认使用普通模式，无需共享密钥；如需加密，可在 L2TP 入站中单独开启 IPsec。IKEv2 仍在本页管理用户 PSK。</p>
-                            <p class="vpn-muted">L2TP 端口默认 UDP 1701；普通 L2TP 只需用户名和密码。开启 IPsec 后才需要共享密钥及 UDP 500/4500。添加、编辑、启用、停用和删除会自动同步系统服务。</p>
+                            <p>L2TP 和 IKEv2 的入站、用户名及认证密钥统一在左侧“入站列表”添加或编辑。本页仅配置 VPN 服务器地址、IKEv2 Remote ID，并查看服务状态。</p>
+                            <p class="vpn-muted">L2TP 默认 UDP 1701，用户名和密码必须填写，不限制长度及字符类型；默认无需 IPsec 共享密钥。IKEv2 使用 UDP 500/4500，用户名和 PSK 在对应入站中填写。</p>
                             <a-button type="primary" @click="applyConfig">重新应用 VPN 入站配置</a-button>
                         </a-card>
                     </a-col>
@@ -59,100 +59,16 @@
                             </div>
                         </a-col>
                     </a-row>
-                    <div class="vpn-muted">L2TP 账号和密码在“入站列表 → 修改入站”中设置；默认不启用 IPsec，因此无需共享密钥。开启 IPsec 时，共享密钥在对应 L2TP 入站中设置。IKEv2 使用服务器标识 + 用户名作为客户端标识 + 每个用户独立 PSK。</div>
+                    <div class="vpn-muted">L2TP 和 IKEv2 的账号、密码或 PSK 均在“入站列表”中配置。IKEv2 客户端标识由入站用户名和服务器标识组合生成。</div>
                     <a-button type="primary" style="margin-top:12px" @click="saveSettings">保存服务器参数</a-button>
                 </a-card>
 
-                <a-card title="VPN 用户管理" :bordered="false" class="vpn-section">
-                    <a-space style="margin-bottom:12px">
-                        <a-button type="primary" @click="openNewUser">添加 VPN 用户</a-button>
-                        <a-button @click="loadUsers">刷新用户</a-button>
-                    </a-space>
-                    <div class="vpn-table-wrap">
-                        <table class="vpn-table">
-                            <thead><tr>
-                                <th>ID</th><th>用户名</th><th>协议</th><th>状态</th><th>到期时间</th><th>流量</th><th>操作</th>
-                            </tr></thead>
-                            <tbody>
-                                <tr v-for="u in users" :key="u.id">
-                                    <td>[[u.id]]</td>
-                                    <td>[[u.username]]</td>
-                                    <td>
-                                        <a-tag v-if="u.l2tpEnabled" color="blue">L2TP</a-tag>
-                                        <a-tag v-if="u.ikev2Enabled" color="purple">IKEv2</a-tag>
-                                    </td>
-                                    <td><a-tag :color="u.enabled ? 'green' : 'red'">[[u.enabled ? '启用' : '禁用']]</a-tag></td>
-                                    <td>[[formatExpiry(u.expiryTime)]]</td>
-                                    <td>[[formatBytes(u.uploadBytes + u.downloadBytes)]] / [[u.totalBytes > 0 ? formatBytes(u.totalBytes) : '不限']]</td>
-                                    <td>
-                                        <a-button size="small" @click="showCredentials(u)">连接参数</a-button>
-                                        <a-button size="small" @click="editUser(u)">编辑</a-button>
-                                        <a-button size="small" @click="toggleUser(u)">[[u.enabled ? '禁用' : '启用']]</a-button>
-                                        <a-popconfirm title="确定删除该用户？" @confirm="deleteUser(u)">
-                                            <a-button size="small" type="danger">删除</a-button>
-                                        </a-popconfirm>
-                                    </td>
-                                </tr>
-                                <tr v-if="users.length === 0"><td colspan="7" style="text-align:center;color:#999">暂无 VPN 用户</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="vpn-muted" style="margin-top:10px">新增、修改、禁用或删除 VPN 用户，以及修改服务器 PSK 后，系统会自动同步 PPP / IPsec 认证配置并重启相关服务。若客户端仍无法连接，可点击上方按钮手动重新应用。流量统计将在后续采集器接入后显示真实用户数据，当前不会伪造流量值。</div>
+                <a-card title="入站账号管理说明" :bordered="false" class="vpn-section">
+                    <a-alert type="info" show-icon
+                             message="L2TP 和 IKEv2 账号统一由入站列表管理"
+                             description="请进入左侧“入站列表”，添加或编辑 L2TP / IKEv2 入站，在对应协议表单中填写用户名、密码或 PSK。此页面不再单独创建 VPN 用户。已有旧版 VPN 用户记录会保留，不会因本次界面调整自动删除。">
+                    </a-alert>
                 </a-card>
-
-                <a-modal :visible="userModalVisible" :title="userForm.id ? '编辑 VPN 用户' : '添加 VPN 用户'"
-                         :confirm-loading="savingUser" @ok="saveUser" @cancel="userModalVisible=false">
-                    <a-form layout="vertical">
-                        <a-form-item label="用户名">
-                            <a-input v-model="userForm.username" :disabled="!!userForm.id" placeholder="3-64 位字母、数字、点、下划线或连字符"></a-input>
-                        </a-form-item>
-                        <a-form-item label="启用状态">
-                            <a-switch v-model="userForm.enabled"></a-switch>
-                        </a-form-item>
-                        <a-form-item label="允许使用的协议">
-                            <a-checkbox v-model="userForm.l2tpEnabled">L2TP/IPsec</a-checkbox>
-                            <a-checkbox v-model="userForm.ikev2Enabled" style="margin-left:16px">IKEv2/IPSec PSK</a-checkbox>
-                        </a-form-item>
-                        <a-form-item label="L2TP 密码">
-                            <a-input-password v-model="userForm.password" placeholder="新增时必填；编辑时留空表示不修改"></a-input-password>
-                        </a-form-item>
-                        <a-form-item label="IKEv2 独立 PSK">
-                            <a-input-password v-model="userForm.psk" placeholder="新增时必填；编辑时留空表示不修改"></a-input-password>
-                        </a-form-item>
-                        <a-form-item label="到期时间（Unix 毫秒，0 表示永久）">
-                            <a-input-number v-model="userForm.expiryTime" :min="0" style="width:100%"></a-input-number>
-                        </a-form-item>
-                        <a-form-item label="总流量限制（字节，0 表示不限）">
-                            <a-input-number v-model="userForm.totalBytes" :min="0" style="width:100%"></a-input-number>
-                        </a-form-item>
-                    </a-form>
-                </a-modal>
-                <a-modal :visible="credentialsVisible" title="VPN 客户端连接参数" :footer="null" @cancel="credentialsVisible=false">
-                    <a-alert type="warning" show-icon message="连接参数包含密码和 PSK，请通过 HTTPS 访问后台，不要公开分享或发送给不可信人员。" style="margin-bottom:12px"></a-alert>
-                    <div v-if="credentials.l2tpEnabled">
-                        <a-divider orientation="left">L2TP/IPsec</a-divider>
-                        <p class="vpn-muted">客户端必须支持 L2TP/IPsec PSK，并填写相同共享密钥。若客户端不能自定义端口，请将入站端口保持为 UDP 1701。</p>
-                        <a-form layout="vertical">
-                            <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
-                            <a-form-item label="L2TP UDP 端口"><a-input :value="credentials.l2tpPort || 1701" readonly></a-input></a-form-item>
-                            <a-form-item label="用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
-                            <a-form-item label="用户密码"><a-input :value="credentials.l2tpPassword" readonly></a-input></a-form-item>
-                            <a-form-item label="IPsec 预共享密钥"><a-input :value="credentials.l2tpPsk" readonly></a-input></a-form-item>
-                        </a-form>
-                    </div>
-                    <div v-if="credentials.ikev2Enabled">
-                        <a-divider orientation="left">IKEv2/IPSec PSK</a-divider>
-                        <p class="vpn-muted">iPhone：VPN 类型选择 IKEv2，远程 ID 填服务器标识，本地 ID 填页面显示的 UserFQDN，共享密钥填该用户 PSK。Android：选择 IKEv2/IPSec PSK，按设备系统字段填写服务器、标识和 PSK。</p>
-                        <a-form layout="vertical">
-                            <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
-                            <a-form-item label="远程标识 / Remote ID"><a-input :value="credentials.serverId" readonly></a-input></a-form-item>
-                            <a-form-item label="本地标识 / Local ID"><a-input :value="credentials.localId" readonly></a-input></a-form-item>
-                            <a-form-item label="共享密钥 / PSK"><a-input :value="credentials.ikev2Psk" readonly></a-input></a-form-item>
-                        </a-form>
-                        <a-button type="primary" @click="downloadMobileConfig">下载 iPhone 原生配置文件</a-button>
-                    </div>
-                    <div v-if="!credentials.serverHost" class="vpn-muted">尚未设置服务器地址，请先在 VPN 协议管理页填写服务器 IP 或域名。</div>
-                </a-modal>
             </a-spin>
         </a-layout-content>
     </a-layout>
@@ -165,19 +81,13 @@
         data: {
             siderDrawer,
             spinning: false,
-            savingUser: false,
-            userModalVisible: false,
-            credentialsVisible: false,
-            credentials: {},
-            users: [],
             status: {ipsecActive:false, xl2tpdActive:false},
             settings: {l2tpEnabled:false, ikev2Enabled:false, l2tpPsk:'', serverId:'vpn-ui-server', serverHost:''},
-            userForm: {}
         },
         methods: {
             async loadAll() {
                 this.spinning = true;
-                await Promise.all([this.loadSettings(), this.loadUsers(), this.loadStatus()]);
+                await Promise.all([this.loadSettings(), this.loadStatus()]);
                 this.spinning = false;
             },
             async loadSettings() {
@@ -190,11 +100,6 @@
                 const msg = await HttpUtil.post('/xui/vpn/api/settings/save', this.settings);
                 this.spinning = false;
                 if (msg.success) this.$message.success(msg.msg || '保存成功');
-                else this.$message.error(msg.msg);
-            },
-            async loadUsers() {
-                const msg = await HttpUtil.post('/xui/vpn/api/users/list');
-                if (msg.success) this.users = msg.obj || [];
                 else this.$message.error(msg.msg);
             },
             async loadStatus() {
@@ -212,63 +117,6 @@
                     this.$message.error(msg.msg || '应用失败');
                 }
             },
-            openNewUser() {
-                this.userForm = {id:0, username:'', password:'', psk:'', enabled:true, l2tpEnabled:true, ikev2Enabled:false, expiryTime:0, totalBytes:0};
-                this.userModalVisible = true;
-            },
-            editUser(u) {
-                this.userForm = Object.assign({}, u, {password:'', psk:''});
-                this.userModalVisible = true;
-            },
-            async saveUser() {
-                this.savingUser = true;
-                const msg = await HttpUtil.post('/xui/vpn/api/users/save', this.userForm);
-                this.savingUser = false;
-                if (msg.success) {
-                    this.userModalVisible = false;
-                    this.$message.success(msg.msg || '用户已保存');
-                    await this.loadUsers();
-                } else {
-                    this.$message.error(msg.msg);
-                }
-            },
-            async deleteUser(u) {
-                const msg = await HttpUtil.post('/xui/vpn/api/users/delete/' + u.id);
-                if (msg.success) { this.$message.success('用户已删除'); await this.loadUsers(); }
-                else this.$message.error(msg.msg);
-            },
-            async toggleUser(u) {
-                const msg = await HttpUtil.post('/xui/vpn/api/users/toggle/' + u.id, {enabled:!u.enabled});
-                if (msg.success) { await this.loadUsers(); }
-                else this.$message.error(msg.msg);
-            },
-            downloadMobileConfig() {
-                if (!this.credentials.id) return;
-                window.location.href = basePath + 'xui/vpn/api/users/' + this.credentials.id + '/mobileconfig';
-            },
-            async showCredentials(u) {
-                this.spinning = true;
-                const msg = await HttpUtil.post('/xui/vpn/api/users/credentials/' + u.id);
-                this.spinning = false;
-                if (msg.success) {
-                    this.credentials = msg.obj || {};
-                    this.credentialsVisible = true;
-                } else {
-                    this.$message.error(msg.msg);
-                }
-            },
-            formatBytes(value) {
-                if (!value) return '0 B';
-                const units = ['B','KB','MB','GB','TB'];
-                let n = value, i = 0;
-                while (n >= 1024 && i < units.length-1) { n /= 1024; i++; }
-                return n.toFixed(2) + ' ' + units[i];
-            },
-            formatExpiry(value) {
-                if (!value) return '永久';
-                const d = new Date(value);
-                return isNaN(d.getTime()) ? '无效时间' : d.toLocaleString();
-            }
         },
         mounted() { this.loadAll(); }
     });
