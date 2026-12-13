@@ -79,7 +79,7 @@ fi
 if [[ -n "$BASE_PATH" ]]; then
   [[ "$BASE_PATH" == /* ]] || BASE_PATH="/$BASE_PATH"
   [[ "$BASE_PATH" == */ ]] || BASE_PATH="$BASE_PATH/"
-  [[ "$BASE_PATH" =~ ^/[A-Za-z0-9._~/-]+/$ ]] || fail "访问路径只允许字母、数字、点、下划线、波浪线、连字符和斜杠。"
+  [[ "$BASE_PATH" == "/" || "$BASE_PATH" =~ ^/[A-Za-z0-9._~/-]+/$ ]] || fail "访问路径只允许字母、数字、点、下划线、波浪线、连字符和斜杠。"
   [[ "$BASE_PATH" != *".."* && "$BASE_PATH" != *"//"* ]] || fail "访问路径不能包含 .. 或连续斜杠。"
 fi
 if [[ -n "$ADMIN_USER" ]]; then
@@ -92,7 +92,7 @@ fi
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl
+apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl\napt-get install -y strongswan-starter 2>/dev/null || true
 
 if ! command -v go >/dev/null 2>&1; then fail "Go 工具链安装失败。"; fi
 GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
@@ -133,12 +133,24 @@ cp -a "$SCRIPT_DIR/config" "$INSTALL_DIR/"
 cp -a "$SCRIPT_DIR/vpn" "$INSTALL_DIR/"
 install -m 0644 "$SCRIPT_DIR/x-ui.service" /etc/systemd/system/x-ui.service
 install -m 0644 "$SCRIPT_DIR/vpn/vpn-ui-firewall.service" /etc/systemd/system/vpn-ui-firewall.service
-install -m 0755 "$SCRIPT_DIR/install.sh" "$INSTALL_DIR/install.sh"
-if [[ -f "$SCRIPT_DIR/upgrade.sh" ]]; then install -m 0755 "$SCRIPT_DIR/upgrade.sh" "$INSTALL_DIR/upgrade.sh"; fi
-if [[ -f "$SCRIPT_DIR/backup.sh" ]]; then install -m 0755 "$SCRIPT_DIR/backup.sh" "$INSTALL_DIR/backup.sh"; fi
-if [[ -f "$SCRIPT_DIR/uninstall.sh" ]]; then install -m 0755 "$SCRIPT_DIR/uninstall.sh" "$INSTALL_DIR/uninstall.sh"; fi
 install -m 0755 "$SCRIPT_DIR/x-ui.sh" /usr/bin/x-ui
 sed -i 's#bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/x-ui/master/install.sh)#bash /usr/local/x-ui/install.sh --upgrade#g' /usr/bin/x-ui
+
+# Keep a complete source copy on the server so the x-ui menu can upgrade the
+# custom build without falling back to the upstream, unmodified installer.
+mkdir -p "$TMP_DIR/source"
+tar --exclude=.git -C "$SCRIPT_DIR" -cf - . | tar -C "$TMP_DIR/source" -xf -
+rm -rf "$INSTALL_DIR/source"
+mv "$TMP_DIR/source" "$INSTALL_DIR/source"
+chmod 0755 "$INSTALL_DIR/source/install.sh"
+cat >"$INSTALL_DIR/install.sh" <<'WRAPPER'
+#!/usr/bin/env bash
+exec bash /usr/local/x-ui/source/install.sh "$@"
+WRAPPER
+chmod 0755 "$INSTALL_DIR/install.sh"
+if [[ -f "$INSTALL_DIR/source/upgrade.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/upgrade.sh" "$INSTALL_DIR/upgrade.sh"; fi
+if [[ -f "$INSTALL_DIR/source/backup.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/backup.sh" "$INSTALL_DIR/backup.sh"; fi
+if [[ -f "$INSTALL_DIR/source/uninstall.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/uninstall.sh" "$INSTALL_DIR/uninstall.sh"; fi
 chmod 0755 "$INSTALL_DIR/x-ui" "$INSTALL_DIR/bin/xray-linux-${ARCH}" "$INSTALL_DIR/vpn/firewall.sh"
 chown -R root:root "$INSTALL_DIR"
 
