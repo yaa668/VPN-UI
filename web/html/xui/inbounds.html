@@ -75,7 +75,7 @@
                                 </a-dropdown>
                             </template>
                             <template slot="protocol" slot-scope="text, dbInbound">
-                                <a-tag :color="dbInbound.isVPN ? 'purple' : 'blue'">[[ dbInbound.isL2TP ? 'L2TP/IPsec' : (dbInbound.isIKEv2 ? 'IKEv2/IPSec PSK' : dbInbound.protocol) ]]</a-tag>
+                                <a-tag :color="dbInbound.isVPN ? 'purple' : 'blue'">[[ dbInbound.isL2TP ? 'L2TP' : (dbInbound.isIKEv2 ? 'IKEv2/IPSec PSK' : dbInbound.protocol) ]]</a-tag>
                             </template>
                             <template slot="traffic" slot-scope="text, dbInbound">
                                 <template v-if="dbInbound.isVPN">
