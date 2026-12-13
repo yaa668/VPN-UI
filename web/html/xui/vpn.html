@@ -162,6 +162,7 @@
                             <a-form-item label="本地标识 / 用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
                             <a-form-item label="共享密钥 / PSK"><a-input :value="credentials.ikev2Psk" readonly></a-input></a-form-item>
                         </a-form>
+                        <a-button type="primary" @click="downloadMobileConfig">下载 iPhone 原生配置文件</a-button>
                     </div>
                     <div v-if="!credentials.serverHost" class="vpn-muted">尚未设置服务器地址，请先在 VPN 协议管理页填写服务器 IP 或域名。</div>
                 </a-modal>
@@ -253,6 +254,10 @@
                 const msg = await HttpUtil.post('/xui/vpn/api/users/toggle/' + u.id, {enabled:!u.enabled});
                 if (msg.success) { await this.loadUsers(); }
                 else this.$message.error(msg.msg);
+            },
+            downloadMobileConfig() {
+                if (!this.credentials.id) return;
+                window.location.href = basePath + 'xui/vpn/api/users/' + this.credentials.id + '/mobileconfig';
             },
             async showCredentials(u) {
                 this.spinning = true;
