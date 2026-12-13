@@ -75,3 +75,13 @@ bash /usr/local/x-ui/uninstall.sh
 - 安装器不会自动创建 VPN 用户或启用 VPN 协议；首次登录后台后，在“VPN 协议管理”中设置服务器标识、PSK 和服务开关，再点击“应用配置”。
 - 用户流量采集、在线会话的真实数据关联及 iOS/Android 设备实测仍需在后续测试阶段完成。界面不会把未采集的数据伪装成真实统计。
 - PPTP 和 OpenVPN 不在本项目范围内。
+
+## Unified VPN inbound entries
+
+After installation, open **Inbound List → Add Inbound**:
+
+- Select **L2TP/IPsec** to create the system VPN listener. Its UDP port defaults to 1701 and can be changed. The chosen port is applied to both xl2tpd and the strongSwan L2TP transport selector.
+- Select **IKEv2/IPSec PSK** to create the native mobile VPN listener. UDP 500 and UDP 4500 (NAT-T) are required; the inbound list displays 500 as the primary port.
+- The same list supports edit, enable/disable and delete. VPN entries are stored in the inbound table but are excluded from the Xray configuration generator.
+- Only one L2TP entry and one IKEv2 entry can exist at a time. Create VPN users and set the L2TP shared PSK / IKEv2 server identity in the VPN Protocol Management page.
+- For custom L2TP ports, also allow that UDP port in the cloud provider security group. Native phone L2TP clients commonly assume UDP 1701, so keep the default for built-in mobile VPN clients.
