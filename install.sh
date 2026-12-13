@@ -139,7 +139,7 @@ if (( ${#SWAN_PACKAGES[@]} > 0 )); then
   apt-get remove -y "${SWAN_PACKAGES[@]}"
 fi
 
-BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps)
+BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps kmod)
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
