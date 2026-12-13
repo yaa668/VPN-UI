@@ -46,6 +46,19 @@
     <p>地址: <a-tag color="blue">[[ dbInbound.address ]]</a-tag></p>
     <p>端口: <a-tag color="green">[[ dbInbound.port ]]</a-tag></p>
 
+    <template v-if="dbInbound.isL2TP">
+        <p>类型: <a-tag color="purple">L2TP/IPsec</a-tag></p>
+        <p>数据通道: <a-tag color="green">UDP [[ dbInbound.port ]]</a-tag></p>
+        <p>IPsec 握手: <a-tag color="green">UDP 500 / 4500</a-tag></p>
+        <p>认证: <a-tag color="blue">共享 PSK + VPN 用户名密码</a-tag></p>
+    </template>
+
+    <template v-if="dbInbound.isIKEv2">
+        <p>类型: <a-tag color="purple">IKEv2/IPSec PSK</a-tag></p>
+        <p>监听端口: <a-tag color="green">UDP 500 / 4500</a-tag></p>
+        <p>认证: <a-tag color="blue">每用户独立 PSK</a-tag></p>
+    </template>
+
     <template v-if="dbInbound.isVMess">
         <p>uuid: <a-tag color="green">[[ inbound.uuid ]]</a-tag></p>
         <p>alterId: <a-tag color="green">[[ inbound.alterId ]]</a-tag></p>
