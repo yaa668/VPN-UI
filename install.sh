@@ -1,175 +1,185 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-red='\033[0;31m'
-green='\033[0;32m'
-yellow='\033[0;33m'
-plain='\033[0m'
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; RESET='\033[0m'
+log(){ echo -e "${GREEN}[VPN-UI]${RESET} $*"; }
+warn(){ echo -e "${YELLOW}[VPN-UI]${RESET} $*" >&2; }
+fail(){ echo -e "${RED}[VPN-UI ERROR]${RESET} $*" >&2; exit 1; }
+trap 'fail "安装失败，错误行：$LINENO。现有数据库不会被主动删除。"' ERR
 
-cur_dir=$(pwd)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="/usr/local/x-ui"
+DB_FILE="/etc/x-ui/x-ui.db"
+UPSTREAM_VERSION="0.3.2"
+PANEL_PORT=""
+BASE_PATH=""
+ADMIN_USER=""
+ADMIN_PASS=""
+UPGRADE=0
 
-# check root
-[[ $EUID -ne 0 ]] && echo -e "${red}错误：${plain} 必须使用root用户运行此脚本！\n" && exit 1
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --upgrade) UPGRADE=1; shift ;;
+    --port) PANEL_PORT="${2:-}"; shift 2 ;;
+    --base-path) BASE_PATH="${2:-}"; shift 2 ;;
+    --username) ADMIN_USER="${2:-}"; shift 2 ;;
+    --password) ADMIN_PASS="${2:-}"; shift 2 ;;
+    --help)
+      echo "Usage: bash install.sh [--upgrade] [--port PORT] [--base-path /path/] [--username USER] [--password PASS]"
+      exit 0 ;;
+    *) fail "未知参数：$1" ;;
+  esac
+done
 
-# check os
-if [[ -f /etc/redhat-release ]]; then
-    release="centos"
-elif cat /etc/issue | grep -Eqi "debian"; then
-    release="debian"
-elif cat /etc/issue | grep -Eqi "ubuntu"; then
-    release="ubuntu"
-elif cat /etc/issue | grep -Eqi "centos|red hat|redhat"; then
-    release="centos"
-elif cat /proc/version | grep -Eqi "debian"; then
-    release="debian"
-elif cat /proc/version | grep -Eqi "ubuntu"; then
-    release="ubuntu"
-elif cat /proc/version | grep -Eqi "centos|red hat|redhat"; then
-    release="centos"
+[[ $EUID -eq 0 ]] || fail "请使用 root 用户运行。"
+[[ -f "$SCRIPT_DIR/go.mod" && -f "$SCRIPT_DIR/main.go" ]] || fail "请在完整 VPN-UI 源码目录中运行本脚本。"
+
+if [[ ! -f /etc/os-release ]]; then fail "无法识别操作系统。"; fi
+. /etc/os-release
+case "${ID:-}" in
+  ubuntu|debian) ;;
+  *) fail "当前首期安装器仅支持 Ubuntu / Debian，检测到：${PRETTY_NAME:-unknown}" ;;
+esac
+
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) ARCH="amd64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *) fail "暂不支持 CPU 架构：$ARCH" ;;
+esac
+
+if [[ -f "$DB_FILE" && $UPGRADE -eq 1 && -z "$PANEL_PORT$BASE_PATH$ADMIN_USER$ADMIN_PASS" ]]; then
+  log "检测到已有 x-ui 数据库，升级时保留原端口、访问路径和管理员账号。"
 else
-    echo -e "${red}未检测到系统版本，请联系脚本作者！${plain}\n" && exit 1
+  if [[ -t 0 ]]; then
+    [[ -n "$PANEL_PORT" ]] || read -r -p "面板端口 [2053]: " PANEL_PORT
+    PANEL_PORT="${PANEL_PORT:-2053}"
+    [[ -n "$BASE_PATH" ]] || read -r -p "后台访问路径 [/vpnui/]: " BASE_PATH
+    BASE_PATH="${BASE_PATH:-/vpnui/}"
+    [[ -n "$ADMIN_USER" ]] || read -r -p "后台登录账号 [vpnadmin]: " ADMIN_USER
+    ADMIN_USER="${ADMIN_USER:-vpnadmin}"
+    if [[ -z "$ADMIN_PASS" ]]; then
+      while true; do
+        read -r -s -p "后台登录密码（至少 12 位）: " ADMIN_PASS; echo
+        read -r -s -p "再次输入密码: " PASS_CONFIRM; echo
+        [[ "$ADMIN_PASS" == "$PASS_CONFIRM" ]] || { warn "两次密码不一致，请重新输入。"; ADMIN_PASS=""; continue; }
+        break
+      done
+    fi
+  elif [[ -f "$DB_FILE" && $UPGRADE -eq 1 ]]; then
+    log "非交互升级：保留数据库中现有面板设置。"
+  else
+    fail "首次安装需要交互设置账号密码；非交互安装请传入 --port、--base-path、--username、--password。"
+  fi
 fi
 
-arch=$(arch)
+if [[ -n "$PANEL_PORT" ]]; then
+  [[ "$PANEL_PORT" =~ ^[0-9]+$ ]] && (( PANEL_PORT >= 1 && PANEL_PORT <= 65535 )) || fail "面板端口无效。"
+fi
+if [[ -n "$BASE_PATH" ]]; then
+  [[ "$BASE_PATH" == /* ]] || BASE_PATH="/$BASE_PATH"
+  [[ "$BASE_PATH" == */ ]] || BASE_PATH="$BASE_PATH/"
+  [[ "$BASE_PATH" =~ ^/[A-Za-z0-9._~/-]+/$ ]] || fail "访问路径只允许字母、数字、点、下划线、波浪线、连字符和斜杠。"
+  [[ "$BASE_PATH" != *".."* && "$BASE_PATH" != *"//"* ]] || fail "访问路径不能包含 .. 或连续斜杠。"
+fi
+if [[ -n "$ADMIN_USER" ]]; then
+  [[ "$ADMIN_USER" =~ ^[A-Za-z0-9_.-]{3,64}$ ]] || fail "管理员账号格式无效（3-64 位字母、数字、点、下划线或连字符）。"
+fi
+if [[ -n "$ADMIN_PASS" ]]; then
+  [[ ${#ADMIN_PASS} -ge 12 ]] || fail "管理员密码至少需要 12 位。"
+fi
 
-if [[ $arch == "x86_64" || $arch == "x64" || $arch == "amd64" ]]; then
-    arch="amd64"
-elif [[ $arch == "aarch64" || $arch == "arm64" ]]; then
-    arch="arm64"
-elif [[ $arch == "s390x" ]]; then
-    arch="s390x"
+log "安装系统依赖和 VPN 服务端程序。"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl
+
+if ! command -v go >/dev/null 2>&1; then fail "Go 工具链安装失败。"; fi
+GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
+log "使用 Go ${GO_VERSION} 编译 VPN-UI。"
+
+TMP_DIR="$(mktemp -d /tmp/vpn-ui-install.XXXXXX)"
+cleanup(){ rm -rf "$TMP_DIR"; }
+trap cleanup EXIT
+
+if [[ -f "$DB_FILE" ]]; then
+  BACKUP_DIR="/root/vpn-ui-backups"
+  mkdir -p "$BACKUP_DIR"
+  cp -a "$DB_FILE" "$BACKUP_DIR/x-ui.db.$(date +%Y%m%d-%H%M%S).bak"
+  log "已备份现有面板数据库。"
+fi
+
+log "下载原版 x-ui 0.3.2 运行资源（Xray 和 Geo 数据）。"
+ARCHIVE="$TMP_DIR/x-ui-linux-${ARCH}.tar.gz"
+curl -fL --retry 3 --connect-timeout 15 "https://github.com/vaxilu/x-ui/releases/download/${UPSTREAM_VERSION}/x-ui-linux-${ARCH}.tar.gz" -o "$ARCHIVE"
+mkdir -p "$TMP_DIR/upstream"
+tar -xzf "$ARCHIVE" -C "$TMP_DIR/upstream"
+UPSTREAM_ROOT="$(find "$TMP_DIR/upstream" -type f -name x-ui.sh -printf '%h\n' | head -n 1)"
+[[ -n "$UPSTREAM_ROOT" && -d "$UPSTREAM_ROOT/bin" ]] || fail "无法识别原版 x-ui 运行资源压缩包。"
+[[ -x "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" || -f "$UPSTREAM_ROOT/bin/xray-linux-${ARCH}" ]] || fail "上游压缩包缺少当前架构的 Xray 程序。"
+
+log "编译保留原版功能并扩展 VPN 管理的面板程序。"
+cd "$SCRIPT_DIR"
+gofmt -w $(find . -type f -name '*.go' -not -path './.git/*')
+go mod download
+GOMAXPROCS=2 go build -p 1 -trimpath -o "$TMP_DIR/x-ui" .
+
+log "安装程序文件。"
+systemctl stop x-ui 2>/dev/null || true
+mkdir -p "$INSTALL_DIR/bin" /etc/x-ui
+install -m 0755 "$TMP_DIR/x-ui" "$INSTALL_DIR/x-ui"
+cp -a "$UPSTREAM_ROOT/bin/." "$INSTALL_DIR/bin/"
+cp -a "$SCRIPT_DIR/config" "$INSTALL_DIR/"
+cp -a "$SCRIPT_DIR/vpn" "$INSTALL_DIR/"
+install -m 0644 "$SCRIPT_DIR/x-ui.service" /etc/systemd/system/x-ui.service
+install -m 0644 "$SCRIPT_DIR/vpn/vpn-ui-firewall.service" /etc/systemd/system/vpn-ui-firewall.service
+install -m 0755 "$SCRIPT_DIR/install.sh" "$INSTALL_DIR/install.sh"
+if [[ -f "$SCRIPT_DIR/upgrade.sh" ]]; then install -m 0755 "$SCRIPT_DIR/upgrade.sh" "$INSTALL_DIR/upgrade.sh"; fi
+install -m 0755 "$SCRIPT_DIR/x-ui.sh" /usr/bin/x-ui
+sed -i 's#bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/x-ui/master/install.sh)#bash /usr/local/x-ui/install.sh --upgrade#g' /usr/bin/x-ui
+chmod 0755 "$INSTALL_DIR/x-ui" "$INSTALL_DIR/bin/xray-linux-${ARCH}" "$INSTALL_DIR/vpn/firewall.sh"
+chown -R root:root "$INSTALL_DIR"
+
+if [[ -n "$PANEL_PORT$BASE_PATH$ADMIN_USER$ADMIN_PASS" ]]; then
+  log "写入自定义面板端口、访问路径和管理员账号。"
+  SETTING_ARGS=()
+  [[ -n "$PANEL_PORT" ]] && SETTING_ARGS+=(-port "$PANEL_PORT")
+  [[ -n "$ADMIN_USER" ]] && SETTING_ARGS+=(-username "$ADMIN_USER")
+  [[ -n "$ADMIN_PASS" ]] && SETTING_ARGS+=(-password "$ADMIN_PASS")
+  [[ -n "$BASE_PATH" ]] && SETTING_ARGS+=(-basePath "$BASE_PATH")
+  "$INSTALL_DIR/x-ui" setting "${SETTING_ARGS[@]}"
+fi
+
+cat >/etc/sysctl.d/99-vpn-ui.conf <<'SYSCTL'
+net.ipv4.ip_forward=1
+SYSCTL
+sysctl --system >/dev/null
+
+systemctl daemon-reload
+systemctl enable x-ui
+systemctl enable vpn-ui-firewall.service
+systemctl enable strongswan-starter 2>/dev/null || systemctl enable strongswan 2>/dev/null || true
+systemctl enable xl2tpd 2>/dev/null || true
+systemctl restart vpn-ui-firewall.service
+systemctl restart x-ui
+
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  [[ -n "$PANEL_PORT" ]] && ufw allow "${PANEL_PORT}/tcp" >/dev/null || true
+  ufw allow 500/udp >/dev/null || true
+  ufw allow 4500/udp >/dev/null || true
+  ufw allow 1701/udp >/dev/null || true
+fi
+
+echo
+log "VPN-UI 安装完成。"
+if [[ -n "$PANEL_PORT" && -n "$BASE_PATH" ]]; then
+  echo "后台地址：http://服务器IP:${PANEL_PORT}${BASE_PATH}"
 else
-    arch="amd64"
-    echo -e "${red}检测架构失败，使用默认架构: ${arch}${plain}"
+  echo "后台端口、访问路径和账号设置已保留原数据库配置。"
 fi
-
-echo "架构: ${arch}"
-
-if [ $(getconf WORD_BIT) != '32' ] && [ $(getconf LONG_BIT) != '64' ]; then
-    echo "本软件不支持 32 位系统(x86)，请使用 64 位系统(x86_64)，如果检测有误，请联系作者"
-    exit -1
-fi
-
-os_version=""
-
-# os version
-if [[ -f /etc/os-release ]]; then
-    os_version=$(awk -F'[= ."]' '/VERSION_ID/{print $3}' /etc/os-release)
-fi
-if [[ -z "$os_version" && -f /etc/lsb-release ]]; then
-    os_version=$(awk -F'[= ."]+' '/DISTRIB_RELEASE/{print $2}' /etc/lsb-release)
-fi
-
-if [[ x"${release}" == x"centos" ]]; then
-    if [[ ${os_version} -le 6 ]]; then
-        echo -e "${red}请使用 CentOS 7 或更高版本的系统！${plain}\n" && exit 1
-    fi
-elif [[ x"${release}" == x"ubuntu" ]]; then
-    if [[ ${os_version} -lt 16 ]]; then
-        echo -e "${red}请使用 Ubuntu 16 或更高版本的系统！${plain}\n" && exit 1
-    fi
-elif [[ x"${release}" == x"debian" ]]; then
-    if [[ ${os_version} -lt 8 ]]; then
-        echo -e "${red}请使用 Debian 8 或更高版本的系统！${plain}\n" && exit 1
-    fi
-fi
-
-install_base() {
-    if [[ x"${release}" == x"centos" ]]; then
-        yum install wget curl tar -y
-    else
-        apt install wget curl tar -y
-    fi
-}
-
-#This function will be called when user installed x-ui out of sercurity
-config_after_install() {
-    echo -e "${yellow}出于安全考虑，安装/更新完成后需要强制修改端口与账户密码${plain}"
-    read -p "确认是否继续?[y/n]": config_confirm
-    if [[ x"${config_confirm}" == x"y" || x"${config_confirm}" == x"Y" ]]; then
-        read -p "请设置您的账户名:" config_account
-        echo -e "${yellow}您的账户名将设定为:${config_account}${plain}"
-        read -p "请设置您的账户密码:" config_password
-        echo -e "${yellow}您的账户密码将设定为:${config_password}${plain}"
-        read -p "请设置面板访问端口:" config_port
-        echo -e "${yellow}您的面板访问端口将设定为:${config_port}${plain}"
-        echo -e "${yellow}确认设定,设定中${plain}"
-        /usr/local/x-ui/x-ui setting -username ${config_account} -password ${config_password}
-        echo -e "${yellow}账户密码设定完成${plain}"
-        /usr/local/x-ui/x-ui setting -port ${config_port}
-        echo -e "${yellow}面板端口设定完成${plain}"
-    else
-        echo -e "${red}已取消,所有设置项均为默认设置,请及时修改${plain}"
-    fi
-}
-
-install_x-ui() {
-    systemctl stop x-ui
-    cd /usr/local/
-
-    if [ $# == 0 ]; then
-        last_version=$(curl -Ls "https://api.github.com/repos/vaxilu/x-ui/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-        if [[ ! -n "$last_version" ]]; then
-            echo -e "${red}检测 x-ui 版本失败，可能是超出 Github API 限制，请稍后再试，或手动指定 x-ui 版本安装${plain}"
-            exit 1
-        fi
-        echo -e "检测到 x-ui 最新版本：${last_version}，开始安装"
-        wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz https://github.com/vaxilu/x-ui/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz
-        if [[ $? -ne 0 ]]; then
-            echo -e "${red}下载 x-ui 失败，请确保你的服务器能够下载 Github 的文件${plain}"
-            exit 1
-        fi
-    else
-        last_version=$1
-        url="https://github.com/vaxilu/x-ui/releases/download/${last_version}/x-ui-linux-${arch}.tar.gz"
-        echo -e "开始安装 x-ui v$1"
-        wget -N --no-check-certificate -O /usr/local/x-ui-linux-${arch}.tar.gz ${url}
-        if [[ $? -ne 0 ]]; then
-            echo -e "${red}下载 x-ui v$1 失败，请确保此版本存在${plain}"
-            exit 1
-        fi
-    fi
-
-    if [[ -e /usr/local/x-ui/ ]]; then
-        rm /usr/local/x-ui/ -rf
-    fi
-
-    tar zxvf x-ui-linux-${arch}.tar.gz
-    rm x-ui-linux-${arch}.tar.gz -f
-    cd x-ui
-    chmod +x x-ui bin/xray-linux-${arch}
-    cp -f x-ui.service /etc/systemd/system/
-    wget --no-check-certificate -O /usr/bin/x-ui https://raw.githubusercontent.com/vaxilu/x-ui/main/x-ui.sh
-    chmod +x /usr/local/x-ui/x-ui.sh
-    chmod +x /usr/bin/x-ui
-    config_after_install
-    #echo -e "如果是全新安装，默认网页端口为 ${green}54321${plain}，用户名和密码默认都是 ${green}admin${plain}"
-    #echo -e "请自行确保此端口没有被其他程序占用，${yellow}并且确保 54321 端口已放行${plain}"
-    #    echo -e "若想将 54321 修改为其它端口，输入 x-ui 命令进行修改，同样也要确保你修改的端口也是放行的"
-    #echo -e ""
-    #echo -e "如果是更新面板，则按你之前的方式访问面板"
-    #echo -e ""
-    systemctl daemon-reload
-    systemctl enable x-ui
-    systemctl start x-ui
-    echo -e "${green}x-ui v${last_version}${plain} 安装完成，面板已启动，"
-    echo -e ""
-    echo -e "x-ui 管理脚本使用方法: "
-    echo -e "----------------------------------------------"
-    echo -e "x-ui              - 显示管理菜单 (功能更多)"
-    echo -e "x-ui start        - 启动 x-ui 面板"
-    echo -e "x-ui stop         - 停止 x-ui 面板"
-    echo -e "x-ui restart      - 重启 x-ui 面板"
-    echo -e "x-ui status       - 查看 x-ui 状态"
-    echo -e "x-ui enable       - 设置 x-ui 开机自启"
-    echo -e "x-ui disable      - 取消 x-ui 开机自启"
-    echo -e "x-ui log          - 查看 x-ui 日志"
-    echo -e "x-ui v2-ui        - 迁移本机器的 v2-ui 账号数据至 x-ui"
-    echo -e "x-ui update       - 更新 x-ui 面板"
-    echo -e "x-ui install      - 安装 x-ui 面板"
-    echo -e "x-ui uninstall    - 卸载 x-ui 面板"
-    echo -e "----------------------------------------------"
-}
-
-echo -e "${green}开始安装${plain}"
-install_base
-install_x-ui $1
+echo "命令行管理：x-ui"
+echo "日志查看：journalctl -u x-ui -f"
+echo "VPN 协议：L2TP/IPsec、IKEv2/IPSec PSK"
+echo "请在云服务器安全组放行面板 TCP 端口，以及 VPN UDP 500、4500；启用 L2TP 时另需 UDP 1701。"
+echo "注意：IKEv2 PSK 的手机连接参数在 VPN-UI 后台的“VPN 协议管理”页面配置。"
+echo
