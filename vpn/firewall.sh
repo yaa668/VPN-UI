@@ -40,7 +40,9 @@ done
 # Isolate rules owned by VPN-UI. Flush and rebuild this chain on every apply so
 # changing or deleting an inbound removes its previous UDP port rule.
 "$IPTABLES" -N VPN-UI-INPUT 2>/dev/null || true
-ensure_rule filter INPUT -j VPN-UI-INPUT
+if ! "$IPTABLES" -C INPUT -j VPN-UI-INPUT 2>/dev/null; then
+  "$IPTABLES" -I INPUT 1 -j VPN-UI-INPUT
+fi
 "$IPTABLES" -F VPN-UI-INPUT
 if [[ "$IPSEC_ENABLED" == "true" ]]; then
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 500 -j ACCEPT
