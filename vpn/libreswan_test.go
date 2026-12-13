@@ -179,7 +179,7 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 	if err := os.WriteFile(path, []byte(buildPPPOptions()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{pppd, "dryrun", "file", path}
+	args := []string{pppd, "dryrun", "notty", "file", path}
 	if os.Geteuid() != 0 {
 		sudo, sudoErr := exec.LookPath("sudo")
 		if sudoErr != nil {
