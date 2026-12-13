@@ -43,7 +43,7 @@ The path is a URL prefix, not an authentication substitute. The panel still requ
 - strongSwan is shared by L2TP/IPsec and IKEv2/IPSec PSK.
 - xl2tpd and PPP provide the L2TP tunnel and user authentication.
 - VPN account and credential records are stored in separate database tables.
-- VPN credentials are encrypted at rest using the existing x-ui panel secret.
+- VPN credentials are encrypted at rest using a dedicated 32-byte key file at `/etc/x-ui/vpn-credentials.key` with mode `0600`; include `/etc/x-ui` in backups.
 - The installer preserves an existing x-ui database and backs it up before upgrade.
 
 ## Development branches
