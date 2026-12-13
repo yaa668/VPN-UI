@@ -207,3 +207,37 @@ func TestHasPPPControlCharacters(t *testing.T) {
 		t.Fatal("newline must be rejected to prevent PPP config injection")
 	}
 }
+
+
+func TestValidateRequiredCredentialAllowsArbitraryNonEmptyPrintableValues(t *testing.T) {
+	values := []string{
+		strings.Repeat("x", 512),
+		" user name !@#$%^&*()[]{};:'\\",./? ",
+		"   ",
+		"用户名-密码-测试",
+	}
+	for _, value := range values {
+		if err := validateRequiredCredential("用户名", value); err != nil {
+			t.Errorf("validateRequiredCredential(%q) unexpectedly failed: %v", value, err)
+		}
+	}
+}
+
+func TestValidateRequiredCredentialRejectsEmptyAndControlCharacters(t *testing.T) {
+	values := []string{"", "bad\nusername", "bad\rusername", "bad\x00username", "bad\x01username", "bad\x7fusername"}
+	for _, value := range values {
+		if err := validateRequiredCredential("用户名", value); err == nil {
+			t.Errorf("validateRequiredCredential(%q) unexpectedly succeeded", value)
+		}
+	}
+}
+
+func TestBuildCHAPSecretsQuotesWhitespaceAndPunctuation(t *testing.T) {
+	got := buildCHAPSecrets(map[string]string{
+		" user @vpn ": " pass with spaces! ",
+	})
+	want := `" user @vpn " l2tpd " pass with spaces! " *`
+	if !strings.Contains(got, want) {
+		t.Fatalf("CHAP secrets missing quoted printable credentials: %s", got)
+	}
+}
