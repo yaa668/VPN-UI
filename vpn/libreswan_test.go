@@ -112,7 +112,7 @@ func TestBuildLibreswanConfigForIKEv2PSK(t *testing.T) {
 			t.Errorf("Libreswan IKEv2 config missing %q", want)
 		}
 	}
-	if !strings.Contains(secrets, "@vpn.example.com @mobile-user@vpn.example.com : PSK \"example-ikev2-psk-123456\"") {
+	if !strings.Contains(secrets, "@vpn.example.com mobile-user@vpn.example.com : PSK \"example-ikev2-psk-123456\"") {
 		t.Fatalf("missing per-inbound IKEv2 PSK secret: %s", secrets)
 	}
 }
@@ -123,5 +123,8 @@ func TestLibreswanID(t *testing.T) {
 	}
 	if got := libreswanID("vpn.example.com"); got != "@vpn.example.com" {
 		t.Fatalf("FQDN identity = %q", got)
+	}
+	if got := libreswanID("mobile-user@vpn.example.com"); got != "mobile-user@vpn.example.com" {
+		t.Fatalf("user-at-FQDN identity = %q", got)
 	}
 }
