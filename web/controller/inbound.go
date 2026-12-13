@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -58,6 +59,22 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 		jsonMsg(c, "获取", err)
 		return
 	}
+	for _, inbound := range inbounds {
+		if inbound.Protocol != model.L2TP {
+			continue
+		}
+		view, viewErr := a.vpnManager.GetL2TPInboundCredentials(inbound.Id)
+		if viewErr != nil {
+			jsonMsg(c, "获取 L2TP 入站账号", viewErr)
+			return
+		}
+		settingsJSON, marshalErr := json.Marshal(view)
+		if marshalErr != nil {
+			jsonMsg(c, "读取 L2TP 入站账号", marshalErr)
+			return
+		}
+		inbound.Settings = string(settingsJSON)
+	}
 	jsonObj(c, inbounds, nil)
 }
 
@@ -112,6 +129,7 @@ func (a *InboundController) addInbound(c *gin.Context) {
 	}
 	user := session.GetLoginUser(c)
 	inbound.UserId = user.Id
+	var l2tpCredentials vpn.L2TPInboundInput
 	if inbound.IsVPNProtocol() {
 		if inbound.Protocol == model.L2TP && inbound.Port == 0 {
 			inbound.Port = 1701
@@ -123,6 +141,17 @@ func (a *InboundController) addInbound(c *gin.Context) {
 			jsonMsg(c, "添加 VPN 入站", err)
 			return
 		}
+		if inbound.Protocol == model.L2TP {
+			if err := json.Unmarshal([]byte(inbound.Settings), &l2tpCredentials); err != nil {
+				jsonMsg(c, "读取 L2TP 账号", err)
+				return
+			}
+			if err := a.vpnManager.ValidateL2TPInboundCredentials(0, l2tpCredentials); err != nil {
+				jsonMsg(c, "L2TP 账号配置", err)
+				return
+			}
+			inbound.Settings = "{}"
+		}
 		inbound.Tag = fmt.Sprintf("vpnui-%s-%d", inbound.Protocol, inbound.Port)
 	} else {
 		inbound.Tag = fmt.Sprintf("inbound-%v", inbound.Port)
@@ -133,6 +162,13 @@ func (a *InboundController) addInbound(c *gin.Context) {
 		return
 	}
 	if inbound.IsVPNProtocol() {
+		if inbound.Protocol == model.L2TP {
+			if err = a.vpnManager.SaveL2TPInboundCredentials(inbound.Id, l2tpCredentials); err != nil {
+				_ = a.inboundService.DelInbound(inbound.Id)
+				jsonMsg(c, "入站已回滚，L2TP 账号保存失败", err)
+				return
+			}
+		}
 		if err = a.applyVPNInbound(); err != nil {
 			jsonMsg(c, "入站已保存，但 VPN 服务应用失败", err)
 			return
@@ -157,6 +193,12 @@ func (a *InboundController) delInbound(c *gin.Context) {
 	if err = a.inboundService.DelInbound(id); err != nil {
 		jsonMsg(c, "删除", err)
 		return
+	}
+	if oldInbound.Protocol == model.L2TP {
+		if err = a.vpnManager.DeleteL2TPInboundCredentials(oldInbound.Id); err != nil {
+			jsonMsg(c, "入站已删除，但 L2TP 账号清理失败", err)
+			return
+		}
 	}
 	if oldInbound.IsVPNProtocol() {
 		if err = a.applyVPNInbound(); err != nil {
@@ -185,10 +227,22 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		jsonMsg(c, "修改", err)
 		return
 	}
+	var l2tpCredentials vpn.L2TPInboundInput
 	if inbound.IsVPNProtocol() {
 		if err = a.validateVPNInbound(inbound, id); err != nil {
 			jsonMsg(c, "修改 VPN 入站", err)
 			return
+		}
+		if inbound.Protocol == model.L2TP {
+			if err = json.Unmarshal([]byte(inbound.Settings), &l2tpCredentials); err != nil {
+				jsonMsg(c, "读取 L2TP 账号", err)
+				return
+			}
+			if err = a.vpnManager.ValidateL2TPInboundCredentials(id, l2tpCredentials); err != nil {
+				jsonMsg(c, "L2TP 账号配置", err)
+				return
+			}
+			inbound.Settings = "{}"
 		}
 	}
 	if err = a.inboundService.UpdateInbound(inbound); err != nil {
@@ -198,6 +252,18 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 
 	oldWasVPN := oldInbound.IsVPNProtocol()
 	newIsVPN := inbound.IsVPNProtocol()
+	if newIsVPN && inbound.Protocol == model.L2TP {
+		if err = a.vpnManager.SaveL2TPInboundCredentials(id, l2tpCredentials); err != nil {
+			jsonMsg(c, "入站已保存，但 L2TP 账号保存失败", err)
+			return
+		}
+	}
+	if oldInbound.Protocol == model.L2TP && inbound.Protocol != model.L2TP {
+		if err = a.vpnManager.DeleteL2TPInboundCredentials(id); err != nil {
+			jsonMsg(c, "入站已修改，但旧 L2TP 账号清理失败", err)
+			return
+		}
+	}
 	if oldWasVPN || newIsVPN {
 		if err = a.applyVPNInbound(); err != nil {
 			jsonMsg(c, "入站已保存，但 VPN 服务应用失败", err)
