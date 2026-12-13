@@ -181,7 +181,7 @@ func libreswanID(value string) string {
 	if value == "" || strings.HasPrefix(value, "%") || strings.HasPrefix(value, "@") {
 		return value
 	}
-	if net.ParseIP(value) != nil {
+	if net.ParseIP(value) != nil || strings.Contains(value, "@") {
 		return value
 	}
 	return "@" + value
