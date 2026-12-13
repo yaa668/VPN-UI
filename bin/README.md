@@ -1,0 +1,1 @@
+Runtime files `xray-linux-amd64`, `xray-linux-arm64`, `geoip.dat` and `geosite.dat` are fetched from the pinned upstream x-ui release during installation. They are intentionally not stored as opaque binaries in this source repository.

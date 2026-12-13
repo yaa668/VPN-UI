@@ -1,43 +1,74 @@
 # VPN-UI
 
-VPN-UI is planned as a full-featured extension of the original [vaxilu/x-ui](https://github.com/vaxilu/x-ui) panel.
+VPN-UI is an extension of the original [vaxilu/x-ui](https://github.com/vaxilu/x-ui) panel. The original x-ui/Xray panel and its existing inbound-management workflow are retained as the base; VPN functions are added as a separate module.
 
-## Scope
+## Supported protocols
 
-- Preserve the complete original x-ui/Xray panel and its existing behavior.
-- Add L2TP/IPsec management.
-- Add IKEv2/IPsec PSK management for native mobile clients.
-- Do not include PPTP or OpenVPN.
-- Keep VPN account/configuration data separate from the original Xray inbound schema.
+### Original x-ui / Xray protocols
 
-## Installation target
+The upstream x-ui code, web assets, database models, controllers, settings and GPL-3.0 license are retained.
 
-The release will support uploading the complete project directory to a Linux server and running:
+### Added VPN protocols
+
+- **L2TP/IPsec** — strongSwan + xl2tpd + PPP. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed; IPsec still uses UDP 500/4500.
+- **IKEv2/IPSec PSK** — strongSwan; it is managed in the same Inbound List. Native clients use UDP 500 and UDP 4500 (NAT-T), so the UI displays port 500 as the primary inbound port and keeps it fixed.
+
+The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through strongSwan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. VPN accounts and shared/server identity settings remain in the VPN Protocol Management page.
+
+PPTP and OpenVPN are deliberately not included.
+
+## Installation
+
+Upload the complete repository source directory to an Ubuntu/Debian server, then run as root:
 
 ```bash
 cd /root/VPN-UI
 bash install.sh
 ```
 
-The installer is intended to provide interactive configuration for the panel URL path, panel port, administrator username, and administrator password. Credentials must not be hard-coded in the repository.
+The first-run installer asks for the panel port, URL base path, administrator username and password. It builds the panel from source, fetches the architecture-matched Xray runtime assets from the pinned upstream x-ui 0.3.2 release, installs VPN dependencies and configures systemd.
 
-## Architecture
+See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions.
 
-- Original x-ui/Xray application remains the panel foundation.
-- strongSwan provides IPsec for L2TP and IKEv2.
-- xl2tpd provides L2TP tunnelling.
-- PPP provides L2TP authentication and address assignment.
-- The two IPsec profiles share one managed strongSwan installation.
+## Unified inbound management
 
-## Upstream and licensing
+Open **Inbound List → Add Inbound** and select any original x-ui protocol, **L2TP/IPsec**, or **IKEv2/IPSec PSK**. L2TP defaults to UDP 1701 and accepts a custom port. IKEv2 uses UDP 500 and UDP 4500 (NAT-T); its displayed primary port is fixed at 500. Creating, editing, enabling, disabling or deleting a VPN inbound applies the system daemon configuration automatically.
 
-The original x-ui project is licensed under GPL-3.0. The upstream copyright and license notices must be retained, and distribution must comply with GPL-3.0.
+L2TP custom ports must also be allowed in the cloud firewall/security group. Native mobile L2TP clients generally expect the standard UDP 1701 port; use the default when connecting with built-in mobile VPN settings.
 
-- Upstream x-ui: https://github.com/vaxilu/x-ui
+## Panel settings
+
+The original x-ui settings page supports changing the panel URL base path, listening port, TLS certificate and administrator credentials. The installer also accepts:
+
+```bash
+bash install.sh --port 2053 --base-path /my-panel/ --username vpnadmin --password 'REPLACE_WITH_A_STRONG_PASSWORD'
+```
+
+The path is a URL prefix, not an authentication substitute. The panel still requires a username and password.
+
+## VPN architecture
+
+- strongSwan is shared by L2TP/IPsec and IKEv2/IPSec PSK.
+- xl2tpd and PPP provide the L2TP tunnel and user authentication.
+- VPN account and credential records are stored in separate database tables.
+- VPN credentials are encrypted at rest using a dedicated 32-byte key file at `/etc/x-ui/vpn-credentials.key` with mode `0600`; include `/etc/x-ui` in backups.
+- The installer preserves an existing x-ui database and backs it up before upgrade.
+
+## Development branches
+
+- `main`: stable branch; not overwritten during feature development.
+- `x-ui-baseline`: imported upstream x-ui source baseline.
+- `feature/l2tp-ikev2`: active implementation branch.
+
+## Validation status
+
+GitHub Actions runs Go formatting, tests, build and shell syntax checks. A successful CI build does not replace real server deployment and mobile-device connection tests. Per-user traffic accounting and live-session correlation remain validation work and must not be treated as production-complete until measured on a test server.
+
+## Upstream and license
+
+- Original panel: https://github.com/vaxilu/x-ui
 - strongSwan: https://github.com/strongswan/strongswan
 - xl2tpd: https://github.com/xelerance/xl2tpd
 - PPP: https://github.com/ppp-project/ppp
 
-## Development status
-
-The repository is being initialized from the upstream x-ui baseline. VPN modules, installer, and regression tests are to be added on a dedicated feature branch. No production release is implied until build, installation, and real client-connection tests pass.
+The original x-ui GPL-3.0 license and copyright notices are retained. Distribution of modified builds must comply with GPL-3.0.
