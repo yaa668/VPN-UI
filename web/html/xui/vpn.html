@@ -41,6 +41,10 @@
                                     <a-tag color="blue">[[ status.wanInterface || '未检测到' ]]</a-tag>
                                 </a-col>
                                 <a-col :span="12" style="margin-top:8px">
+                                    <div>PPP 内核设备</div>
+                                    <a-tag :color="status.pppDeviceReady ? 'green' : 'red'">[[ status.pppDeviceReady ? '/dev/ppp 已就绪' : '/dev/ppp 不可用' ]]</a-tag>
+                                </a-col>
+                                <a-col :span="12" style="margin-top:8px">
                                     <div>IPv4 转发</div>
                                     <a-tag :color="status.ipForwardEnabled ? 'green' : 'red'">[[ status.ipForwardEnabled ? '已开启' : '未开启' ]]</a-tag>
                                 </a-col>
@@ -107,7 +111,7 @@
         data: {
             siderDrawer,
             spinning: false,
-            status: {ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppInterfaces:[], ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false},
+            status: {ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppInterfaces:[], pppDeviceReady:false, ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false},
             settings: {l2tpEnabled:false, ikev2Enabled:false, l2tpPsk:'', serverId:'vpn-ui-server', serverHost:''},
         },
         methods: {
