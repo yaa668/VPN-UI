@@ -349,24 +349,45 @@ func (m *Manager) Apply() error {
 	if err = writeManagedFile("/etc/ipsec.d/vpn-ui.secrets", secrets.String(), 0600); err != nil { return err }
 
 	if settings.L2TPEnabled {
-		if _, err = exec.LookPath("xl2tpd"); err != nil { return errors.New("未检测到 xl2tpd，请先运行项目 install.sh") }
+		if _, err = exec.LookPath("xl2tpd"); err != nil {
+			return errors.New("未检测到 xl2tpd，请先运行项目 install.sh")
+		}
+		managed, getErr := m.getSetting("l2tp_managed", "false")
+		if getErr != nil { return getErr }
+		if managed != "true" {
+			wasActive, _ := serviceActive("xl2tpd")
+			if err = m.setSetting("l2tp_was_active", fmt.Sprint(wasActive)); err != nil { return err }
+		}
 		xl2tpd := "[global]\nport = 1701\n\n[lns default]\nip range = 10.10.0.10-10.10.0.200\nlocal ip = 10.10.0.1\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = vpn-ui-l2tp\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n"
 		pppOptions := "ipcp-accept-local\nipcp-accept-remote\nms-dns 1.1.1.1\nms-dns 8.8.8.8\nrequire-mschap-v2\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nnoccp\nauth\nmtu 1280\nmru 1280\nlock\nconnect-delay 5000\n"
 		if err = writeManagedFile("/etc/xl2tpd/xl2tpd.conf", xl2tpd, 0644); err != nil { return err }
 		if err = writeManagedFile("/etc/ppp/options.xl2tpd", pppOptions, 0600); err != nil { return err }
 		var chap strings.Builder
 		for _, user := range users {
-			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().UnixMilli()) || !user.L2TPEnabled { continue }
+			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.L2TPEnabled { continue }
 			password, decErr := DecryptSecret(user.PasswordCipher)
 			if decErr != nil { return fmt.Errorf("解密用户 %s 的 L2TP 密码失败: %w", user.Username, decErr) }
 			chap.WriteString(fmt.Sprintf("%s vpn-ui-l2tp %s *\n", user.Username, password))
 		}
 		if err = replaceManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END", chap.String(), 0600); err != nil { return err }
+		if err = m.setSetting("l2tp_managed", "true"); err != nil { return err }
+	} else {
+		managed, getErr := m.getSetting("l2tp_managed", "false")
+		if getErr != nil { return getErr }
+		if managed == "true" {
+			_ = exec.Command("systemctl", "stop", "xl2tpd").Run()
+			if err = restoreManagedFile("/etc/xl2tpd/xl2tpd.conf"); err != nil { return err }
+			if err = restoreManagedFile("/etc/ppp/options.xl2tpd"); err != nil { return err }
+			if err = removeManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END"); err != nil { return err }
+			wasActive, _ := m.getSetting("l2tp_was_active", "false")
+			if wasActive == "true" {
+				if err = restartUnit("xl2tpd"); err != nil { return err }
+			}
+			if err = m.setSetting("l2tp_managed", "false"); err != nil { return err }
+		}
 	}
 
-	if settings.L2TPEnabled || settings.IKEv2Enabled {
-		if err = restartUnit("strongswan-starter", "strongswan"); err != nil { return err }
-	}
+	if err = restartUnit("strongswan-starter", "strongswan"); err != nil { return err }
 	if settings.L2TPEnabled {
 		if err = restartUnit("xl2tpd"); err != nil { return err }
 	}
@@ -405,6 +426,36 @@ func writeManagedFile(path, content string, mode os.FileMode) error {
 		}
 	} else if !os.IsNotExist(err) { return err }
 	return os.WriteFile(path, []byte(content), mode)
+}
+
+func restoreManagedFile(path string) error {
+	backup := path + ".vpn-ui.bak"
+	if _, err := os.Stat(backup); err == nil {
+		if err = copyFile(backup, path); err != nil { return err }
+		return os.Remove(backup)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return err }
+	return nil
+}
+
+func removeManagedBlock(path, begin, end string) error {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) { return nil }
+	if err != nil { return err }
+	text := string(data)
+	start := "# " + begin
+	finish := "# " + end
+	i := strings.Index(text, start)
+	if i < 0 { return nil }
+	j := strings.Index(text[i:], finish)
+	if j < 0 {
+		text = text[:i]
+	} else {
+		text = text[:i] + text[i+j+len(finish):]
+	}
+	return os.WriteFile(path, []byte(text), 0600)
 }
 
 func copyFile(src, dst string) error {
