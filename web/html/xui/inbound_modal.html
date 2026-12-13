@@ -69,6 +69,11 @@
             }
         },
         methods: {
+            protocolLabel(protocol) {
+                if (protocol === Protocols.L2TP) return 'L2TP/IPsec';
+                if (protocol === Protocols.IKEV2) return 'IKEv2/IPSec PSK';
+                return protocol;
+            },
             streamNetworkChange(oldValue) {
                 if (oldValue === 'kcp') {
                     this.inModal.inbound.tls = false;
