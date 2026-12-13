@@ -54,6 +54,8 @@ type Settings struct {
 	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
 	L2TPUsername      string `json:"-" form:"-"`
 	L2TPPassword      string `json:"-" form:"-"`
+	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2PSK          string `json:"-" form:"-"`
 }
 
 type L2TPInboundInput struct {
@@ -126,19 +128,29 @@ func (m *Manager) GetL2TPInboundCredentials(inboundID int) (L2TPInboundView, err
 
 // ValidateL2TPInboundCredentials checks credentials before an inbound is saved.
 // Empty password / PSK fields are accepted on edit only when a saved value exists.
+func validateRequiredCredential(label, value string) error {
+	if strings.TrimSpace(value) == "" {
+		return fmt.Errorf("请填写 L2TP %s", label)
+	}
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return fmt.Errorf("L2TP %s不能包含换行或空字符", label)
+	}
+	return nil
+}
+
 func (m *Manager) ValidateL2TPInboundCredentials(inboundID int, input L2TPInboundInput) error {
 	input.Username = strings.TrimSpace(input.Username)
-	if !usernamePattern.MatchString(input.Username) {
-		return errors.New("L2TP 用户名必须为 3-64 位字母、数字、点、下划线或连字符")
+	if err := validateRequiredCredential("用户名", input.Username); err != nil {
+		return err
 	}
 	var existing model.VPNInboundCredential
 	err := database.GetDB().First(&existing, "inbound_id = ?", inboundID).Error
 	if err != nil && !database.IsNotFound(err) {
 		return err
 	}
-	if input.Password != "" {
-		if !secretPattern.MatchString(input.Password) {
-			return errors.New("L2TP 密码需为 8-128 位，不支持空格")
+	if strings.TrimSpace(input.Password) != "" {
+		if strings.ContainsAny(input.Password, "\r\n\x00") {
+			return errors.New("L2TP 密码不能包含换行或空字符")
 		}
 	} else if database.IsNotFound(err) || existing.PasswordCipher == "" {
 		return errors.New("请填写 L2TP 密码")
@@ -197,6 +209,70 @@ func (m *Manager) DeleteL2TPInboundCredentials(inboundID int) error {
 	}
 	return database.GetDB().Delete(&model.VPNInboundCredential{}, "inbound_id = ?", inboundID).Error
 }
+
+func (m *Manager) GetIKEv2InboundCredentials(inboundID int) (L2TPInboundView, error) {
+	var view L2TPInboundView
+	if inboundID <= 0 {
+		return view, errors.New("无效 IKEv2 入站 ID")
+	}
+	var record model.VPNInboundCredential
+	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
+	if database.IsNotFound(err) {
+		return view, nil
+	}
+	if err != nil {
+		return view, err
+	}
+	view.Username = record.Username
+	view.PSKSet = record.PSKCipher != ""
+	return view, nil
+}
+
+func (m *Manager) ValidateIKEv2InboundCredentials(inboundID int, input L2TPInboundInput) error {
+	input.Username = strings.TrimSpace(input.Username)
+	if !usernamePattern.MatchString(input.Username) {
+		return errors.New("IKEv2 用户名必须为 3-64 位字母、数字、点、下划线或连字符")
+	}
+	var existing model.VPNInboundCredential
+	err := database.GetDB().First(&existing, "inbound_id = ?", inboundID).Error
+	if err != nil && !database.IsNotFound(err) {
+		return err
+	}
+	if input.PSK != "" {
+		if !secretPattern.MatchString(input.PSK) {
+			return errors.New("IKEv2 PSK 需为 8-128 位，不支持空格")
+		}
+	} else if database.IsNotFound(err) || existing.PSKCipher == "" {
+		return errors.New("请填写 IKEv2 PSK")
+	}
+	return nil
+}
+
+func (m *Manager) SaveIKEv2InboundCredentials(inboundID int, input L2TPInboundInput) error {
+	if err := m.ValidateIKEv2InboundCredentials(inboundID, input); err != nil {
+		return err
+	}
+	input.Username = strings.TrimSpace(input.Username)
+	var record model.VPNInboundCredential
+	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
+	if err != nil && !database.IsNotFound(err) {
+		return err
+	}
+	if database.IsNotFound(err) {
+		record = model.VPNInboundCredential{InboundID: inboundID}
+	}
+	record.Username = input.Username
+	record.PasswordCipher = ""
+	record.IPsecEnabled = false
+	if input.PSK != "" {
+		record.PSKCipher, err = EncryptSecret(input.PSK)
+		if err != nil {
+			return err
+		}
+	}
+	return database.GetDB().Save(&record).Error
+}
+
 
 func (m *Manager) ListUsers() ([]UserView, error) {
 	var users []model.VPNUser
@@ -457,6 +533,17 @@ func (m *Manager) GetSettings() (Settings, error) {
 				}
 			case model.IKEv2:
 				s.IKEv2Enabled = true
+				var credential model.VPNInboundCredential
+				credErr := database.GetDB().First(&credential, "inbound_id = ?", inbound.Id).Error
+				if credErr == nil {
+					s.IKEv2Username = credential.Username
+					s.IKEv2PSK, err = DecryptSecret(credential.PSKCipher)
+					if err != nil {
+						return s, fmt.Errorf("解密 IKEv2 入站 PSK 失败: %w", err)
+					}
+				} else if !database.IsNotFound(credErr) {
+					return s, credErr
+				}
 			}
 		}
 	} else {
@@ -582,11 +669,29 @@ func (m *Manager) Apply() error {
 		}
 		secrets.WriteString(fmt.Sprintf(": PSK %q\n", settings.L2TPPSK))
 	}
-	for _, user := range users {
-		if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.IKEv2Enabled || !settings.IKEv2Enabled { continue }
-		psk, decErr := DecryptSecret(user.PSKCipher)
-		if decErr != nil { return fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, decErr) }
-		secrets.WriteString(fmt.Sprintf("@%s %s : PSK %q\n", settings.ServerID, user.Username+"@"+settings.ServerID, psk))
+	if settings.IKEv2Enabled {
+		ikev2Secrets := make(map[string]string)
+		for _, user := range users {
+			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.IKEv2Enabled {
+				continue
+			}
+			psk, decErr := DecryptSecret(user.PSKCipher)
+			if decErr != nil {
+				return fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, decErr)
+			}
+			ikev2Secrets[user.Username+"@"+settings.ServerID] = psk
+		}
+		if settings.IKEv2Username != "" && settings.IKEv2PSK != "" {
+			ikev2Secrets[settings.IKEv2Username+"@"+settings.ServerID] = settings.IKEv2PSK
+		}
+		ikev2Names := make([]string, 0, len(ikev2Secrets))
+		for username := range ikev2Secrets {
+			ikev2Names = append(ikev2Names, username)
+		}
+		sort.Strings(ikev2Names)
+		for _, username := range ikev2Names {
+			secrets.WriteString(fmt.Sprintf("@%s %s : PSK %q\n", settings.ServerID, username, ikev2Secrets[username]))
+		}
 	}
 
 	if err = ensureInclude("/etc/ipsec.conf", "include /etc/ipsec.d/*.conf"); err != nil { return err }
@@ -632,7 +737,7 @@ func (m *Manager) Apply() error {
 		sort.Strings(chapNames)
 		var chap strings.Builder
 		for _, username := range chapNames {
-			chap.WriteString(fmt.Sprintf("%s vpn-ui-l2tp %s *\n", username, chapUsers[username]))
+			chap.WriteString(fmt.Sprintf("%s vpn-ui-l2tp %s *\n", quotePPPSecretField(username), quotePPPSecretField(chapUsers[username])))
 		}
 		if err = replaceManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END", chap.String(), 0600); err != nil {
 			return err
@@ -687,6 +792,19 @@ func (m *Manager) Apply() error {
 		return err
 	}
 	return nil
+}
+
+func quotePPPSecretField(value string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range value {
+		if r == '\\' || r == '"' {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func restartUnit(units ...string) error {
