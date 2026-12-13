@@ -1,43 +1,66 @@
 # VPN-UI
 
-VPN-UI is planned as a full-featured extension of the original [vaxilu/x-ui](https://github.com/vaxilu/x-ui) panel.
+VPN-UI is an extension of the original [vaxilu/x-ui](https://github.com/vaxilu/x-ui) panel. The original x-ui/Xray panel and its existing inbound-management workflow are retained as the base; VPN functions are added as a separate module.
 
-## Scope
+## Supported protocols
 
-- Preserve the complete original x-ui/Xray panel and its existing behavior.
-- Add L2TP/IPsec management.
-- Add IKEv2/IPsec PSK management for native mobile clients.
-- Do not include PPTP or OpenVPN.
-- Keep VPN account/configuration data separate from the original Xray inbound schema.
+### Original x-ui / Xray protocols
 
-## Installation target
+The upstream x-ui code, web assets, database models, controllers, settings and GPL-3.0 license are retained.
 
-The release will support uploading the complete project directory to a Linux server and running:
+### Added VPN protocols
+
+- **L2TP/IPsec** — strongSwan + xl2tpd + PPP.
+- **IKEv2/IPSec PSK** — strongSwan; intended for native iOS and Android VPN profiles.
+
+PPTP and OpenVPN are deliberately not included.
+
+## Installation
+
+Upload the complete repository source directory to an Ubuntu/Debian server, then run as root:
 
 ```bash
 cd /root/VPN-UI
 bash install.sh
 ```
 
-The installer is intended to provide interactive configuration for the panel URL path, panel port, administrator username, and administrator password. Credentials must not be hard-coded in the repository.
+The first-run installer asks for the panel port, URL base path, administrator username and password. It builds the panel from source, fetches the architecture-matched Xray runtime assets from the pinned upstream x-ui 0.3.2 release, installs VPN dependencies and configures systemd.
 
-## Architecture
+See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions.
 
-- Original x-ui/Xray application remains the panel foundation.
-- strongSwan provides IPsec for L2TP and IKEv2.
-- xl2tpd provides L2TP tunnelling.
-- PPP provides L2TP authentication and address assignment.
-- The two IPsec profiles share one managed strongSwan installation.
+## Panel settings
 
-## Upstream and licensing
+The original x-ui settings page supports changing the panel URL base path, listening port, TLS certificate and administrator credentials. The installer also accepts:
 
-The original x-ui project is licensed under GPL-3.0. The upstream copyright and license notices must be retained, and distribution must comply with GPL-3.0.
+```bash
+bash install.sh --port 2053 --base-path /my-panel/ --username vpnadmin --password 'REPLACE_WITH_A_STRONG_PASSWORD'
+```
 
-- Upstream x-ui: https://github.com/vaxilu/x-ui
+The path is a URL prefix, not an authentication substitute. The panel still requires a username and password.
+
+## VPN architecture
+
+- strongSwan is shared by L2TP/IPsec and IKEv2/IPSec PSK.
+- xl2tpd and PPP provide the L2TP tunnel and user authentication.
+- VPN account and credential records are stored in separate database tables.
+- VPN credentials are encrypted at rest using the existing x-ui panel secret.
+- The installer preserves an existing x-ui database and backs it up before upgrade.
+
+## Development branches
+
+- `main`: stable branch; not overwritten during feature development.
+- `x-ui-baseline`: imported upstream x-ui source baseline.
+- `feature/l2tp-ikev2`: active implementation branch.
+
+## Validation status
+
+GitHub Actions runs Go formatting, tests, build and shell syntax checks. A successful CI build does not replace real server deployment and mobile-device connection tests. Per-user traffic accounting and live-session correlation remain validation work and must not be treated as production-complete until measured on a test server.
+
+## Upstream and license
+
+- Original panel: https://github.com/vaxilu/x-ui
 - strongSwan: https://github.com/strongswan/strongswan
 - xl2tpd: https://github.com/xelerance/xl2tpd
 - PPP: https://github.com/ppp-project/ppp
 
-## Development status
-
-The repository is being initialized from the upstream x-ui baseline. VPN modules, installer, and regression tests are to be added on a dedicated feature branch. No production release is implied until build, installation, and real client-connection tests pass.
+The original x-ui GPL-3.0 license and copyright notices are retained. Distribution of modified builds must comply with GPL-3.0.
