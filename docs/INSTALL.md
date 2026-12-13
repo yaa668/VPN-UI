@@ -1,55 +1,58 @@
-# VPN-UI 上传服务器后一键安装
+# VPN-UI 统一程序包安装
 
 ## 适用范围
 
-首期安装器面向 Ubuntu / Debian 64 位服务器，支持 amd64 和 arm64。安装时会从原版 x-ui 0.3.2 发布包获取对应架构的 Xray 与 Geo 数据，并在服务器上编译 VPN-UI 面板。
+统一安装包名称为 `vpn-ui.tar.gz`，同时包含 Linux AMD64（x86_64）和 ARM64（aarch64）所需的预编译面板程序及对应 Xray 运行文件。安装器会自动识别服务器 CPU 架构，不需要在服务器安装 Go 编译工具。
 
-## 上传源码
+当前安装器支持 Ubuntu / Debian 64 位系统。
 
-将仓库完整源码目录上传到服务器，例如：
+## 下载并解压
+
+从 GitHub Releases 下载 `vpn-ui.tar.gz`，上传到服务器后执行：
 
 ```bash
-/root/VPN-UI/
+cd /root
+tar -xzf vpn-ui.tar.gz
+cd vpn-ui
+bash deploy.sh
 ```
 
-不要只上传 `install.sh`；安装需要完整 Go 源码、前端资源和配置文件。
-
-## 一键安装
+也可以直接执行安装器：
 
 ```bash
-cd /root/VPN-UI
 bash install.sh
 ```
 
 首次安装会交互要求设置：
 
 - 面板端口
-- 后台 URL 根路径，例如 `/my-panel/`
+- 后台 URL 根路径，例如 `/vpnui/`
 - 管理员用户名
 - 管理员密码（至少 12 位，输入时不回显）
 
-安装器会安装 Go 编译工具、strongSwan、xl2tpd、PPP 和网络工具，编译面板，下载原版 Xray 运行资源，创建 systemd 服务，并迁移/保留现有 x-ui 数据库。
+安装器会自动检测 AMD64 / ARM64，并使用程序包内对应架构的预编译文件。随后安装 strongSwan、xl2tpd、PPP 和网络工具，创建 systemd 服务，并迁移/保留现有 x-ui 数据库。
 
 ## 非交互安装
 
 ```bash
-bash install.sh --port 2053 --base-path /my-panel/ --username vpnadmin --password '请替换为强密码'
+bash deploy.sh --port 2053 --base-path /vpnui/ --username vpnadmin --password '请替换为强密码'
 ```
 
 注意：命令行参数中的密码可能短暂出现在进程列表中；优先使用交互式安装输入密码。
 
+## 从源码安装
+
+如果使用的是 Git 仓库源码而不是统一程序包，目录中没有 `dist/linux-amd64` 或 `dist/linux-arm64` 预编译文件，安装器会自动回退到源码编译模式，并下载对应架构的上游 Xray 运行资源。该模式需要服务器能够安装 Go 编译工具。
+
 ## 升级
 
-在上传的新源码目录中执行：
+将新版本统一程序包上传并解压后，在新目录执行：
 
 ```bash
-cd /root/VPN-UI
-bash upgrade.sh
+bash deploy.sh --upgrade
 ```
 
-安装后也可通过原版 `x-ui` 管理菜单升级。安装器会在服务器保留源码副本于 `/usr/local/x-ui/source`，供面板菜单调用自定义升级脚本。
-
-升级前自动备份 `/etc/x-ui/x-ui.db` 至 `/root/vpn-ui-backups/`，不主动删除数据库。
+安装后也可通过原版 `x-ui` 管理菜单升级。安装器会在服务器保留源码副本于 `/usr/local/x-ui/source`，供面板菜单调用自定义升级脚本。升级前自动备份 `/etc/x-ui/x-ui.db` 至 `/root/vpn-ui-backups/`，不主动删除数据库。
 
 ## 备份与卸载
 
