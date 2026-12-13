@@ -125,7 +125,7 @@ MIGRATED_STRONGSWAN=0
 while IFS= read -r package; do
   package_name="${package%%:*}"
   case "$package_name" in
-    strongswan|strongswan-*) SWAN_PACKAGES+=("$package_name"); MIGRATED_STRONGSWAN=1 ;;
+    strongswan|strongswan-*|charon-systemd) SWAN_PACKAGES+=("$package_name"); MIGRATED_STRONGSWAN=1 ;;
   esac
 done < <(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null || true)
 if (( ${#SWAN_PACKAGES[@]} > 0 )); then
