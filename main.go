@@ -113,6 +113,10 @@ func showSetting(show bool) {
 		fmt.Println("username:", username)
 		fmt.Println("userpasswd:", userpasswd)
 		fmt.Println("port:", port)
+		basePath, pathErr := settingService.GetBasePath()
+		if pathErr == nil {
+			fmt.Println("basePath:", basePath)
+		}
 	}
 }
 
@@ -176,7 +180,7 @@ func updateTgbotSetting(tgBotToken string, tgBotChatid int, tgBotRuntime string)
 	}
 }
 
-func updateSetting(port int, username string, password string) {
+func updateSetting(port int, username string, password string, basePath string) {
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
 		fmt.Println(err)
@@ -202,6 +206,13 @@ func updateSetting(port int, username string, password string) {
 			fmt.Println("set username and password success")
 		}
 	}
+	if basePath != "" {
+		if err := settingService.SetBasePath(basePath); err != nil {
+			fmt.Println("set panel base path failed:", err)
+		} else {
+			fmt.Println("set panel base path success")
+		}
+	}
 }
 
 func main() {
@@ -223,6 +234,7 @@ func main() {
 	var port int
 	var username string
 	var password string
+	var basePath string
 	var tgbottoken string
 	var tgbotchatid int
 	var enabletgbot bool
@@ -234,6 +246,7 @@ func main() {
 	settingCmd.IntVar(&port, "port", 0, "set panel port")
 	settingCmd.StringVar(&username, "username", "", "set login username")
 	settingCmd.StringVar(&password, "password", "", "set login password")
+	settingCmd.StringVar(&basePath, "basePath", "", "set panel URL base path, e.g. /myvpn/")
 	settingCmd.StringVar(&tgbottoken, "tgbottoken", "", "set telegrame bot token")
 	settingCmd.StringVar(&tgbotRuntime, "tgbotRuntime", "", "set telegrame bot cron time")
 	settingCmd.IntVar(&tgbotchatid, "tgbotchatid", 0, "set telegrame bot chat id")
@@ -282,7 +295,7 @@ func main() {
 		if reset {
 			resetSetting()
 		} else {
-			updateSetting(port, username, password)
+			updateSetting(port, username, password, basePath)
 		}
 		if show {
 			showSetting(show)
