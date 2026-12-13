@@ -356,6 +356,9 @@ func (m *Manager) Apply() error {
 		if _, err = exec.LookPath("xl2tpd"); err != nil {
 			return errors.New("未检测到 xl2tpd，请先运行项目 install.sh")
 		}
+		if out, enableErr := exec.Command("systemctl", "enable", "xl2tpd").CombinedOutput(); enableErr != nil {
+			return fmt.Errorf("启用 xl2tpd 开机启动失败: %s", strings.TrimSpace(string(out)))
+		}
 		managed, getErr := m.getSetting("l2tp_managed", "false")
 		if getErr != nil { return getErr }
 		if managed != "true" {
@@ -385,7 +388,12 @@ func (m *Manager) Apply() error {
 			if err = removeManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END"); err != nil { return err }
 			wasActive, _ := m.getSetting("l2tp_was_active", "false")
 			if wasActive == "true" {
+				if out, enableErr := exec.Command("systemctl", "enable", "xl2tpd").CombinedOutput(); enableErr != nil {
+					return fmt.Errorf("恢复原 xl2tpd 服务开机启动失败: %s", strings.TrimSpace(string(out)))
+				}
 				if err = restartUnit("xl2tpd"); err != nil { return err }
+			} else {
+				_ = exec.Command("systemctl", "disable", "xl2tpd").Run()
 			}
 			if err = m.setSetting("l2tp_managed", "false"); err != nil { return err }
 		}
