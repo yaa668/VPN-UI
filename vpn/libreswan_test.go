@@ -175,6 +175,9 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 	if err != nil {
 		t.Skip("pppd is not installed in this environment")
 	}
+	if _, err := os.Stat("/dev/ppp"); os.IsNotExist(err) {
+		t.Skip("this container has no /dev/ppp device; parser validation is performed on hosts with PPP kernel support")
+	}
 	path := filepath.Join(t.TempDir(), "options.xl2tpd")
 	if err := os.WriteFile(path, []byte(buildPPPOptions()), 0600); err != nil {
 		t.Fatal(err)
