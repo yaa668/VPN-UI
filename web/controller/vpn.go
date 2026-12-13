@@ -28,6 +28,7 @@ func (a *VPNController) initRouter(g *gin.RouterGroup) {
 	api.POST("/settings/get", a.getSettings)
 	api.POST("/settings/save", a.saveSettings)
 	api.POST("/users/list", a.listUsers)
+	api.POST("/users/credentials/:id", a.credentials)
 	api.POST("/users/save", a.saveUser)
 	api.POST("/users/delete/:id", a.deleteUser)
 	api.POST("/users/toggle/:id", a.toggleUser)
@@ -60,6 +61,16 @@ func (a *VPNController) saveSettings(c *gin.Context) {
 func (a *VPNController) listUsers(c *gin.Context) {
 	users, err := a.manager.ListUsers()
 	jsonObj(c, users, err)
+}
+
+func (a *VPNController) credentials(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		jsonMsg(c, "获取 VPN 连接参数", errInvalidVPNUserID())
+		return
+	}
+	credentials, err := a.manager.GetCredentials(uint(id))
+	jsonObj(c, credentials, err)
 }
 
 func (a *VPNController) saveUser(c *gin.Context) {
