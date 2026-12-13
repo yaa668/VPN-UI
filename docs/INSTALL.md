@@ -75,7 +75,7 @@ bash /usr/local/x-ui/uninstall.sh
 
 ## 当前限制
 
-- 安装器不会自动创建 VPN 入站。首次登录后台后，在“入站列表”添加 L2TP 入站，可直接填写 UDP 端口、用户名和密码；默认使用普通 L2TP，不需要 IPsec 共享密钥。若需要加密，可选开启 IPsec 并填写 PSK。IKEv2 的服务器地址、标识和用户 PSK 仍在“VPN 协议管理”中配置。保存入站后会自动同步认证配置和服务；面板每次启动也会重新应用已启用的 VPN 配置。
+- 安装器不会自动创建 VPN 入站。首次登录后台后，在“入站列表”添加 L2TP 或 IKEv2 入站，并直接填写对应用户名及密码/PSK。L2TP 用户名和密码必填，不限制长度及字符类型；默认使用普通 L2TP，不需要 IPsec 共享密钥，若启用 IPsec 才需填写 PSK。IKEv2 用户名和 PSK 在对应入站中设置；服务器地址和 Remote ID 仍在“VPN 协议管理”的服务器参数中配置。保存入站后会自动同步认证配置和服务；面板每次启动也会重新应用已启用的 VPN 配置。
 - 用户流量采集、在线会话的真实数据关联及 iOS/Android 设备实测仍需在后续测试阶段完成。界面不会把未采集的数据伪装成真实统计。
 - PPTP 和 OpenVPN 不在本项目范围内。
 
@@ -84,7 +84,7 @@ bash /usr/local/x-ui/uninstall.sh
 After installation, open **Inbound List → Add Inbound**:
 
 - Select **L2TP** to create the system VPN listener. Its UDP port defaults to 1701 and can be changed. Enter the L2TP username and password directly in the inbound editor. Plain L2TP is the default and does not use an IPsec shared key; traffic is not encrypted at the VPN layer. Optionally enable IPsec and set a PSK to encrypt the tunnel. The selected port is applied to xl2tpd and, when IPsec is enabled, the strongSwan L2TP transport selector.
-- Select **IKEv2/IPSec PSK** to create the native mobile VPN listener. UDP 500 and UDP 4500 (NAT-T) are required; the inbound list displays 500 as the primary port.
+- Select **IKEv2/IPSec PSK** to create the native mobile VPN listener. Enter the username and per-inbound PSK in the inbound editor. UDP 500 and UDP 4500 (NAT-T) are required; the inbound list displays 500 as the primary port.
 - The same list supports edit, enable/disable and delete. VPN entries are stored in the inbound table but are excluded from the Xray configuration generator.
-- Only one L2TP entry and one IKEv2 entry can exist at a time. L2TP account credentials are stored encrypted and configured in the inbound editor. Existing legacy VPN users remain supported. IKEv2 server identity and per-user PSKs remain managed in the VPN Protocol Management page.
+- Only one L2TP entry and one IKEv2 entry can exist at a time. L2TP username/password and IKEv2 username/PSK are stored encrypted and configured in the inbound editor. Existing legacy VPN user records remain supported for backward compatibility. IKEv2 server identity and server address remain managed in the VPN Protocol Management page.
 - For custom L2TP ports, also allow that UDP port in the cloud provider security group. Native phone L2TP clients commonly assume UDP 1701, so keep the default for built-in mobile VPN clients.
