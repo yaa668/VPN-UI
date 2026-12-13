@@ -137,9 +137,10 @@
                     <a-alert type="warning" show-icon message="连接参数包含密码和 PSK，请通过 HTTPS 访问后台，不要公开分享或发送给不可信人员。" style="margin-bottom:12px"></a-alert>
                     <div v-if="credentials.l2tpEnabled">
                         <a-divider orientation="left">L2TP/IPsec</a-divider>
-                        <p class="vpn-muted">手机或电脑选择 L2TP/IPsec PSK。</p>
+                        <p class="vpn-muted">客户端必须支持 L2TP/IPsec PSK，并填写相同共享密钥。若客户端不能自定义端口，请将入站端口保持为 UDP 1701。</p>
                         <a-form layout="vertical">
                             <a-form-item label="服务器地址"><a-input :value="credentials.serverHost" readonly></a-input></a-form-item>
+                            <a-form-item label="L2TP UDP 端口"><a-input :value="credentials.l2tpPort || 1701" readonly></a-input></a-form-item>
                             <a-form-item label="用户名"><a-input :value="credentials.username" readonly></a-input></a-form-item>
                             <a-form-item label="用户密码"><a-input :value="credentials.l2tpPassword" readonly></a-input></a-form-item>
                             <a-form-item label="IPsec 预共享密钥"><a-input :value="credentials.l2tpPsk" readonly></a-input></a-form-item>
