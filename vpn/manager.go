@@ -139,7 +139,6 @@ func validateRequiredCredential(label, value string) error {
 }
 
 func (m *Manager) ValidateL2TPInboundCredentials(inboundID int, input L2TPInboundInput) error {
-	input.Username = strings.TrimSpace(input.Username)
 	if err := validateRequiredCredential("用户名", input.Username); err != nil {
 		return err
 	}
@@ -173,7 +172,6 @@ func (m *Manager) SaveL2TPInboundCredentials(inboundID int, input L2TPInboundInp
 	if err := m.ValidateL2TPInboundCredentials(inboundID, input); err != nil {
 		return err
 	}
-	input.Username = strings.TrimSpace(input.Username)
 	var record model.VPNInboundCredential
 	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
 	if err != nil && !database.IsNotFound(err) {
