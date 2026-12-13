@@ -59,6 +59,7 @@ type ServiceStatus struct {
 }
 
 type Credentials struct {
+	ID uint `json:"id"`
 	Username string `json:"username"`
 	Enabled bool `json:"enabled"`
 	L2TPEnabled bool `json:"l2tpEnabled"`
@@ -111,6 +112,7 @@ func (m *Manager) GetCredentials(id uint) (Credentials, error) {
 		return result, err
 	}
 	result = Credentials{
+		ID: user.ID,
 		Username: user.Username,
 		Enabled: user.Enabled,
 		L2TPEnabled: user.L2TPEnabled,
@@ -326,7 +328,7 @@ func (m *Manager) Apply() error {
 		conf.WriteString("    left=%defaultroute\n")
 		conf.WriteString(fmt.Sprintf("    leftid=@%s\n", settings.ServerID))
 		conf.WriteString("    leftauth=psk\n    right=%any\n    rightid=%any\n    rightauth=psk\n")
-		conf.WriteString("    rightsourceip=10.20.0.0/24\n    rightdns=1.1.1.1,8.8.8.8\n")
+		conf.WriteString("    rightsourceip=10.20.0.0/24\n    leftsubnet=0.0.0.0/0\n    rightdns=1.1.1.1,8.8.8.8\n")
 		conf.WriteString("    ike=aes256-sha256-modp2048\n    esp=aes256-sha256\n")
 		conf.WriteString("    dpdaction=clear\n    dpddelay=30s\n    dpdtimeout=120s\n    rekey=no\n    fragmentation=yes\n    forceencaps=yes\n    auto=add\n")
 	}
