@@ -38,3 +38,22 @@ jobs:
         run: go test ./...
       - name: Build
         run: go build -p 1 -trimpath -o dist/x-ui .
+
+  debian12-vpn-backend:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - name: Install Debian 12 prerequisites
+        run: |
+          apt-get update
+          apt-get install -y git ca-certificates curl libreswan ppp
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - name: Download modules
+        run: go mod download
+      - name: Validate Debian 12 Libreswan and PPP configuration
+        run: go test -v ./vpn
