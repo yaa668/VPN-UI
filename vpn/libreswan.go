@@ -266,7 +266,7 @@ func iptablesRuleExists(table, chain string, args ...string) bool {
 
 func hasPPPControlCharacters(value string) bool {
 	for _, r := range value {
-		if r == 0 || r == '\\r' || r == '\\n' || r < 0x20 || r == 0x7f {
+		if r == 0 || r < 0x20 || r == 0x7f {
 			return true
 		}
 	}
