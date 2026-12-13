@@ -1,6 +1,9 @@
 package vpn
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -126,5 +129,66 @@ func TestLibreswanID(t *testing.T) {
 	}
 	if got := libreswanID("mobile-user@vpn.example.com"); got != "mobile-user@vpn.example.com" {
 		t.Fatalf("user-at-FQDN identity = %q", got)
+	}
+}
+
+func TestGeneratedLibreswanConfigPassesParserWhenInstalled(t *testing.T) {
+	ipsec, err := exec.LookPath("ipsec")
+	if err != nil {
+		t.Skip("Libreswan is not installed in this environment")
+	}
+	settings := Settings{
+		L2TPEnabled:      true,
+		L2TPIPsecEnabled: true,
+		L2TPPort:         1701,
+		L2TPPSK:          "example-l2tp-psk-123456",
+		IKEv2Enabled:     true,
+		ServerID:         "vpn.example.com",
+		IKEv2Username:    "mobile-user",
+		IKEv2PSK:         "example-ikev2-psk-123456",
+	}
+	conf, _, err := buildLibreswanConfig(settings, nil)
+	if err != nil {
+		t.Fatalf("buildLibreswanConfig() error = %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "ipsec.conf")
+	data := "config setup\n    uniqueids=no\n\n" + conf
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{ipsec, "addconn", "--checkconfig", "--config", path}
+	if os.Geteuid() != 0 {
+		sudo, sudoErr := exec.LookPath("sudo")
+		if sudoErr != nil {
+			t.Skip("root or sudo is required for Libreswan parser validation")
+		}
+		args = append([]string{sudo}, args...)
+	}
+	out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Libreswan rejected generated config: %s: %v", strings.TrimSpace(string(out)), err)
+	}
+}
+
+func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
+	pppd, err := exec.LookPath("pppd")
+	if err != nil {
+		t.Skip("pppd is not installed in this environment")
+	}
+	path := filepath.Join(t.TempDir(), "options.xl2tpd")
+	if err := os.WriteFile(path, []byte(buildPPPOptions()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{pppd, "dryrun", "file", path}
+	if os.Geteuid() != 0 {
+		sudo, sudoErr := exec.LookPath("sudo")
+		if sudoErr != nil {
+			t.Skip("root or sudo is required for pppd parser validation")
+		}
+		args = append([]string{sudo}, args...)
+	}
+	out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("pppd rejected generated options: %s: %v", strings.TrimSpace(string(out)), err)
 	}
 }
