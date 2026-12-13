@@ -58,6 +58,18 @@ type ServiceStatus struct {
 	LastCheck    int64  `json:"lastCheck"`
 }
 
+type Credentials struct {
+	Username string `json:"username"`
+	Enabled bool `json:"enabled"`
+	L2TPEnabled bool `json:"l2tpEnabled"`
+	IKEv2Enabled bool `json:"ikev2Enabled"`
+	ServerHost string `json:"serverHost"`
+	ServerID string `json:"serverId"`
+	L2TPPassword string `json:"l2tpPassword"`
+	L2TPPSK string `json:"l2tpPsk"`
+	IKEv2PSK string `json:"ikev2Psk"`
+	ExpiryTime int64 `json:"expiryTime"`
+}
 type Manager struct{}
 
 func NewManager() *Manager { return &Manager{} }
@@ -85,6 +97,39 @@ func (m *Manager) ListUsers() ([]UserView, error) {
 	return result, nil
 }
 
+func (m *Manager) GetCredentials(id uint) (Credentials, error) {
+	var result Credentials
+	if id == 0 {
+		return result, errors.New("无效用户 ID")
+	}
+	var user model.VPNUser
+	if err := database.GetDB().First(&user, id).Error; err != nil {
+		return result, err
+	}
+	settings, err := m.GetSettings()
+	if err != nil {
+		return result, err
+	}
+	result = Credentials{
+		Username: user.Username,
+		Enabled: user.Enabled,
+		L2TPEnabled: user.L2TPEnabled,
+		IKEv2Enabled: user.IKEv2Enabled,
+		ServerHost: settings.ServerHost,
+		ServerID: settings.ServerID,
+		ExpiryTime: user.ExpiryTime,
+	}
+	if user.L2TPEnabled {
+		result.L2TPPassword, err = DecryptSecret(user.PasswordCipher)
+		if err != nil { return Credentials{}, err }
+		result.L2TPPSK = settings.L2TPPSK
+	}
+	if user.IKEv2Enabled {
+		result.IKEv2PSK, err = DecryptSecret(user.PSKCipher)
+		if err != nil { return Credentials{}, err }
+	}
+	return result, nil
+}
 func (m *Manager) SaveUser(in UserInput) error {
 	in.Username = strings.TrimSpace(in.Username)
 	if !usernamePattern.MatchString(in.Username) {
