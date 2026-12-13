@@ -89,10 +89,23 @@ if [[ -n "$ADMIN_PASS" ]]; then
   [[ ${#ADMIN_PASS} -ge 12 ]] || fail "管理员密码至少需要 12 位。"
 fi
 
+HAD_DB=0
+[[ -f "$DB_FILE" ]] && HAD_DB=1
+PREEXISTING_XL2TPD_ACTIVE=0
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet xl2tpd 2>/dev/null; then
+  PREEXISTING_XL2TPD_ACTIVE=1
+fi
+
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y ca-certificates curl wget tar git build-essential pkg-config golang-go strongswan xl2tpd ppp iptables iproute2 openssl\napt-get install -y strongswan-starter 2>/dev/null || true
+
+# A newly installed xl2tpd package may start its default daemon. Keep it off
+# until the administrator explicitly enables L2TP in the VPN-UI panel.
+if [[ $HAD_DB -eq 0 && $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
+  systemctl disable --now xl2tpd 2>/dev/null || true
+fi
 
 if ! command -v go >/dev/null 2>&1; then fail "Go 工具链安装失败。"; fi
 GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
@@ -173,7 +186,6 @@ systemctl daemon-reload
 systemctl enable x-ui
 systemctl enable vpn-ui-firewall.service
 systemctl enable strongswan-starter 2>/dev/null || systemctl enable strongswan 2>/dev/null || true
-systemctl enable xl2tpd 2>/dev/null || true
 systemctl restart vpn-ui-firewall.service
 systemctl restart x-ui
 
