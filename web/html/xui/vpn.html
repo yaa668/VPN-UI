@@ -143,6 +143,7 @@
                     </a-form>
                 </a-modal>
                 <a-modal :visible="credentialsVisible" title="VPN 客户端连接参数" :footer="null" @cancel="credentialsVisible=false">
+                    <a-alert type="warning" show-icon message="连接参数包含密码和 PSK，请通过 HTTPS 访问后台，不要公开分享或发送给不可信人员。" style="margin-bottom:12px"></a-alert>
                     <div v-if="credentials.l2tpEnabled">
                         <a-divider orientation="left">L2TP/IPsec</a-divider>
                         <p class="vpn-muted">手机或电脑选择 L2TP/IPsec PSK。</p>
