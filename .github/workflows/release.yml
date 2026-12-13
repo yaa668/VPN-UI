@@ -8,25 +8,17 @@ on:
       - '0.*'
   workflow_dispatch:
 
+concurrency:
+  group: vpn-ui-release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
-  build-runtime:
-    name: Build Linux ${{ matrix.arch }}
+  build-and-release:
+    name: Build universal package and publish release
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            goarch: amd64
-            cc: gcc
-            xray_asset: Xray-linux-64.zip
-          - arch: arm64
-            goarch: arm64
-            cc: aarch64-linux-gnu-gcc
-            xray_asset: Xray-linux-arm64-v8a.zip
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,117 +30,70 @@ jobs:
           cache: true
 
       - name: Install ARM64 cross compiler
-        if: matrix.arch == 'arm64'
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu
 
-      - name: Build VPN-UI binary
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: '1'
-          CC: ${{ matrix.cc }}
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Build AMD64 and ARM64 panel binaries
         run: |
-          go mod download
-          mkdir -p "dist/linux-${{ matrix.arch }}/bin"
-          go build -p 1 -trimpath -o "dist/linux-${{ matrix.arch }}/x-ui" .
+          mkdir -p vpn-ui/dist/linux-amd64/bin vpn-ui/dist/linux-arm64/bin
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC=gcc \
+            go build -p 1 -trimpath -o vpn-ui/dist/linux-amd64/x-ui .
+          CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC=aarch64-linux-gnu-gcc \
+            go build -p 1 -trimpath -o vpn-ui/dist/linux-arm64/x-ui .
 
-      - name: Download matching Xray runtime
-        env:
-          XRAY_ASSET: ${{ matrix.xray_asset }}
-          ARCH: ${{ matrix.arch }}
+      - name: Download matching Xray runtimes and Geo data
         run: |
-          mkdir -p "dist/linux-${ARCH}/bin"
-          cd "dist/linux-${ARCH}/bin"
-          curl -fL --retry 3 "https://github.com/XTLS/Xray-core/releases/latest/download/${XRAY_ASSET}" -o xray.zip
-          unzip -q xray.zip
-          rm -f xray.zip geoip.dat geosite.dat
-          curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -o geoip.dat
-          curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o geosite.dat
-          mv xray "xray-linux-${ARCH}"
-          chmod 0755 "xray-linux-${ARCH}"
-          cd ../../..
+          set -Eeuo pipefail
 
-      - name: Verify architecture runtime
-        env:
-          ARCH: ${{ matrix.arch }}
+          download_runtime() {
+            local arch="$1"
+            local asset="$2"
+            local dir="vpn-ui/dist/linux-${arch}/bin"
+
+            mkdir -p "$dir"
+            curl -fL --retry 3 "https://github.com/XTLS/Xray-core/releases/latest/download/${asset}" -o "$dir/xray.zip"
+            unzip -q "$dir/xray.zip" -d "$dir"
+            rm -f "$dir/xray.zip" "$dir/geoip.dat" "$dir/geosite.dat"
+            curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -o "$dir/geoip.dat"
+            curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o "$dir/geosite.dat"
+            mv "$dir/xray" "$dir/xray-linux-${arch}"
+            chmod 0755 "$dir/xray-linux-${arch}"
+          }
+
+          download_runtime amd64 Xray-linux-64.zip
+          download_runtime arm64 Xray-linux-arm64-v8a.zip
+
+      - name: Assemble and verify vpn-ui.tar.gz
         run: |
-          test -s "dist/linux-${ARCH}/x-ui"
-          test -s "dist/linux-${ARCH}/bin/xray-linux-${ARCH}"
-          test -s "dist/linux-${ARCH}/bin/geoip.dat"
-          test -s "dist/linux-${ARCH}/bin/geosite.dat"
-          file "dist/linux-${ARCH}/x-ui" "dist/linux-${ARCH}/bin/xray-linux-${ARCH}"
-
-      - name: Upload architecture runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: vpn-ui-runtime-${{ matrix.arch }}
-          path: dist/linux-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 14
-
-  package:
-    name: Create universal vpn-ui.tar.gz
-    needs: build-runtime
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Download AMD64 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: vpn-ui-runtime-amd64
-          path: runtime-amd64
-
-      - name: Download ARM64 runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: vpn-ui-runtime-arm64
-          path: runtime-arm64
-
-      - name: Assemble universal package
-        run: |
-          mkdir -p vpn-ui
-          tar --exclude='./.git' --exclude='./dist' -cf - . | tar -C vpn-ui -xf -
-          mkdir -p vpn-ui/dist/linux-amd64 vpn-ui/dist/linux-arm64
-          cp -a runtime-amd64/. vpn-ui/dist/linux-amd64/
-          cp -a runtime-arm64/. vpn-ui/dist/linux-arm64/
-          chmod 0755 vpn-ui/install.sh vpn-ui/deploy.sh
+          set -Eeuo pipefail
+          cp x-ui.service vpn-ui/x-ui.service
+          cp x-ui.sh vpn-ui/x-ui.sh
+          cp -a config vpn-ui/
+          cp -a vpn vpn-ui/
+          cp -a web vpn-ui/
+          cp -a database vpn-ui/
+          cp -a logger vpn-ui/
+          cp -a util vpn-ui/
+          cp -a v2ui vpn-ui/
+          cp -a xray vpn-ui/
+          cp go.mod go.sum main.go vpn-ui/
+          cp install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn-ui/
+          chmod 0755 vpn-ui/install.sh vpn-ui/deploy.sh vpn-ui/upgrade.sh vpn-ui/backup.sh vpn-ui/uninstall.sh
           test -s vpn-ui/dist/linux-amd64/x-ui
           test -s vpn-ui/dist/linux-arm64/x-ui
           test -s vpn-ui/dist/linux-amd64/bin/xray-linux-amd64
           test -s vpn-ui/dist/linux-arm64/bin/xray-linux-arm64
+          test -s vpn-ui/dist/linux-amd64/bin/geoip.dat
+          test -s vpn-ui/dist/linux-arm64/bin/geosite.dat
+          file vpn-ui/dist/linux-amd64/x-ui vpn-ui/dist/linux-arm64/x-ui
           tar -czf vpn-ui.tar.gz vpn-ui
-          tar -tzf vpn-ui.tar.gz | grep -E '^vpn-ui/(install.sh|deploy.sh|dist/linux-amd64/x-ui|dist/linux-arm64/x-ui)$'
-          ls -lh vpn-ui.tar.gz
-          sha256sum vpn-ui.tar.gz
-
-      - name: Upload universal package artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: vpn-ui-package
-          path: vpn-ui.tar.gz
-          if-no-files-found: error
-          retention-days: 30
-
-  release:
-    name: Publish vpn-ui.tar.gz
-    needs: package
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download universal package
-        uses: actions/download-artifact@v4
-        with:
-          name: vpn-ui-package
-          path: dist
-
-      - name: Verify package
-        run: |
-          test -s dist/vpn-ui.tar.gz
-          tar -tzf dist/vpn-ui.tar.gz >/dev/null
-          sha256sum dist/vpn-ui.tar.gz
+          tar -tzf vpn-ui.tar.gz >/dev/null
+          sha256sum vpn-ui.tar.gz | tee vpn-ui.tar.gz.sha256
+          ls -lh vpn-ui.tar.gz vpn-ui.tar.gz.sha256
 
       - name: Publish latest or versioned release
         uses: softprops/action-gh-release@v2
@@ -163,4 +108,5 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/vpn-ui.tar.gz
+            vpn-ui.tar.gz
+            vpn-ui.tar.gz.sha256
