@@ -187,17 +187,53 @@ func (m *Manager) SaveUser(in UserInput) error {
 	if user.IKEv2Enabled && user.PSKCipher == "" {
 		return errors.New("启用 IKEv2 时必须设置 PSK")
 	}
-	return db.Save(user).Error
+	if err := db.Save(user).Error; err != nil {
+		return err
+	}
+	if err := m.applyIfEnabled(); err != nil {
+		return fmt.Errorf("VPN 用户已保存，但服务端认证配置同步失败: %w", err)
+	}
+	return nil
 }
 
 func (m *Manager) DeleteUser(id uint) error {
-	if id == 0 { return errors.New("无效用户 ID") }
-	return database.GetDB().Delete(&model.VPNUser{}, id).Error
+	if id == 0 {
+		return errors.New("无效用户 ID")
+	}
+	if err := database.GetDB().Delete(&model.VPNUser{}, id).Error; err != nil {
+		return err
+	}
+	if err := m.applyIfEnabled(); err != nil {
+		return fmt.Errorf("VPN 用户已删除，但服务端认证配置同步失败: %w", err)
+	}
+	return nil
 }
 
 func (m *Manager) SetUserEnabled(id uint, enabled bool) error {
-	if id == 0 { return errors.New("无效用户 ID") }
-	return database.GetDB().Model(&model.VPNUser{}).Where("id = ?", id).Update("enabled", enabled).Error
+	if id == 0 {
+		return errors.New("无效用户 ID")
+	}
+	if err := database.GetDB().Model(&model.VPNUser{}).Where("id = ?", id).Update("enabled", enabled).Error; err != nil {
+		return err
+	}
+	if err := m.applyIfEnabled(); err != nil {
+		return fmt.Errorf("VPN 用户状态已更新，但服务端认证配置同步失败: %w", err)
+	}
+	return nil
+}
+
+// applyIfEnabled keeps PPP CHAP secrets and IPsec PSK configuration in sync
+// whenever VPN credentials or user state change. It is a no-op while no VPN
+// inbound is enabled, so users can be prepared before opening a listener.
+func (m *Manager) applyIfEnabled() error {
+	settings, err := m.GetSettings()
+	if err != nil {
+		return err
+	}
+	if !settings.L2TPEnabled && !settings.IKEv2Enabled {
+		return nil
+	}
+	return m.Apply()
 }
 
 func (m *Manager) getSetting(key, fallback string) (string, error) {
@@ -315,7 +351,12 @@ func (m *Manager) SaveSettings(s Settings) error {
 		"vpn_server_host": s.ServerHost,
 	}
 	for k, v := range values {
-		if err := m.setSetting(k, v); err != nil { return err }
+		if err := m.setSetting(k, v); err != nil {
+			return err
+		}
+	}
+	if err := m.applyIfEnabled(); err != nil {
+		return fmt.Errorf("VPN 服务器参数已保存，但服务配置同步失败: %w", err)
 	}
 	return nil
 }
@@ -364,7 +405,8 @@ func (m *Manager) Apply() error {
 		conf.WriteString("    left=%defaultroute\n")
 		conf.WriteString(fmt.Sprintf("    leftprotoport=17/%d\n", settings.L2TPPort))
 		conf.WriteString("    right=%any\n    rightprotoport=17/%any\n")
-		conf.WriteString("    ike=aes128-sha1-modp1024\n    esp=aes128-sha1\n")
+		conf.WriteString("    ike=aes256-sha256-modp2048,aes128-sha256-modp2048,aes256-sha1-modp2048,aes128-sha1-modp2048,aes128-sha1-modp1024\n")
+		conf.WriteString("    esp=aes256-sha256,aes128-sha256,aes256-sha1,aes128-sha1\n")
 		conf.WriteString("    dpdaction=clear\n    dpddelay=30s\n    dpdtimeout=120s\n    rekey=no\n    forceencaps=yes\n    auto=add\n")
 	}
 	if settings.IKEv2Enabled {
@@ -409,7 +451,7 @@ func (m *Manager) Apply() error {
 			if err = m.setSetting("l2tp_was_active", fmt.Sprint(wasActive)); err != nil { return err }
 		}
 		xl2tpd := fmt.Sprintf("[global]\nport = %d\n\n[lns default]\nip range = 10.10.0.10-10.10.0.200\nlocal ip = 10.10.0.1\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = vpn-ui-l2tp\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n", settings.L2TPPort)
-		pppOptions := "ipcp-accept-local\nipcp-accept-remote\nms-dns 1.1.1.1\nms-dns 8.8.8.8\nrequire-mschap-v2\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nnoccp\nauth\nmtu 1280\nmru 1280\nlock\nconnect-delay 5000\n"
+		pppOptions := "ipcp-accept-local\nipcp-accept-remote\nms-dns 1.1.1.1\nms-dns 8.8.8.8\nname vpn-ui-l2tp\nrequire-mschap-v2\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nnoccp\nauth\nmtu 1280\nmru 1280\nlock\nconnect-delay 5000\n"
 		if err = writeManagedFile("/etc/xl2tpd/xl2tpd.conf", xl2tpd, 0644); err != nil { return err }
 		if err = writeManagedFile("/etc/ppp/options.xl2tpd", pppOptions, 0600); err != nil { return err }
 		var chap strings.Builder
