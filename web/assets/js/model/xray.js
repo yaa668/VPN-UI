@@ -1138,16 +1138,43 @@ Inbound.Settings = class extends XrayCommonClass {
 };
 
 Inbound.VPNSettings = class extends Inbound.Settings {
-    constructor(protocol) {
+    constructor(protocol, username='', password='', passwordSet=false, ipsecEnabled=false, psk='', pskSet=false) {
         super(protocol);
+        this.username = username;
+        this.password = password;
+        this.passwordSet = passwordSet;
+        this.ipsecEnabled = ipsecEnabled;
+        this.psk = psk;
+        this.pskSet = pskSet;
     }
 
     static fromJson(protocol, json={}) {
-        return new Inbound.VPNSettings(protocol);
+        if (protocol !== Protocols.L2TP) {
+            return new Inbound.VPNSettings(protocol);
+        }
+        return new Inbound.VPNSettings(
+            protocol,
+            json.username || '',
+            json.password || '',
+            !!json.passwordSet,
+            !!json.ipsecEnabled,
+            json.psk || '',
+            !!json.pskSet,
+        );
     }
 
     toJson() {
-        return {};
+        if (this.protocol !== Protocols.L2TP) {
+            return {};
+        }
+        return {
+            username: this.username,
+            password: this.password,
+            passwordSet: this.passwordSet,
+            ipsecEnabled: this.ipsecEnabled,
+            psk: this.psk,
+            pskSet: this.pskSet,
+        };
     }
 };
 
