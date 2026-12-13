@@ -68,6 +68,7 @@ type Credentials struct {
 	ServerHost string `json:"serverHost"`
 	ServerID string `json:"serverId"`
 	LocalID string `json:"localId"`
+	L2TPPort int `json:"l2tpPort"`
 	L2TPPassword string `json:"l2tpPassword"`
 	L2TPPSK string `json:"l2tpPsk"`
 	IKEv2PSK string `json:"ikev2Psk"`
@@ -122,6 +123,7 @@ func (m *Manager) GetCredentials(id uint) (Credentials, error) {
 		ServerHost: settings.ServerHost,
 		ServerID: settings.ServerID,
 		LocalID: user.Username + "@" + settings.ServerID,
+		L2TPPort: settings.L2TPPort,
 		ExpiryTime: user.ExpiryTime,
 	}
 	if user.L2TPEnabled {
