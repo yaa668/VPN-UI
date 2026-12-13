@@ -267,6 +267,24 @@ func (s *SettingService) GetBasePath() (string, error) {
 	return basePath, nil
 }
 
+func (s *SettingService) SetBasePath(basePath string) error {
+	basePath = strings.TrimSpace(basePath)
+	if basePath == "" {
+		return common.NewError("面板访问路径不能为空")
+	}
+	if !strings.HasPrefix(basePath, "/") {
+		basePath = "/" + basePath
+	}
+	if !strings.HasSuffix(basePath, "/") {
+		basePath += "/"
+	}
+	if strings.Contains(basePath, "//") || strings.Contains(basePath, "..") ||
+		strings.ContainsAny(basePath, "?#%\\\\") {
+		return common.NewError("面板访问路径包含不允许的字符")
+	}
+	return s.setString("webBasePath", basePath)
+}
+
 func (s *SettingService) GetTimeLocation() (*time.Location, error) {
 	l, err := s.getString("timeLocation")
 	if err != nil {
