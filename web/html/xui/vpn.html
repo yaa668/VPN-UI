@@ -31,24 +31,15 @@
                                     <a-tag :color="status.xl2tpdActive ? 'green' : 'red'">[[ status.xl2tpdActive ? '运行中' : '未运行' ]]</a-tag>
                                 </a-col>
                             </a-row>
-                            <div class="vpn-muted" style="margin-top:12px">状态为服务器实时查询结果；首次安装后需先保存协议设置并点击“应用配置”。</div>
+                            <div class="vpn-muted" style="margin-top:12px">状态为服务器实时查询结果。协议启用、停用、端口修改和删除统一在“入站列表”操作，保存入站后自动应用到系统 VPN 服务。</div>
                             <a-button style="margin-top:12px" @click="loadAll">刷新状态</a-button>
                         </a-card>
                     </a-col>
                     <a-col :xs="24" :lg="12" class="vpn-section">
-                        <a-card title="服务开关" :bordered="false">
-                            <a-form layout="vertical">
-                                <a-form-item label="L2TP/IPsec">
-                                    <a-switch v-model="settings.l2tpEnabled"></a-switch>
-                                    <span style="margin-left:10px">启用 L2TP</span>
-                                </a-form-item>
-                                <a-form-item label="IKEv2/IPSec PSK">
-                                    <a-switch v-model="settings.ikev2Enabled"></a-switch>
-                                    <span style="margin-left:10px">启用手机原生 VPN</span>
-                                </a-form-item>
-                                <a-button type="primary" @click="saveSettings">保存设置</a-button>
-                                <a-button type="danger" style="margin-left:8px" @click="applyConfig">应用配置并重启 VPN 服务</a-button>
-                            </a-form>
+                        <a-card title="统一入站管理" :bordered="false">
+                            <p>VPN 协议不再通过本页独立开关管理。请进入左侧“入站列表”，点击添加，在协议下拉框选择 L2TP/IPsec 或 IKEv2/IPSec PSK。</p>
+                            <p class="vpn-muted">L2TP 入站可设置 UDP 端口，默认 1701；IKEv2 使用 UDP 500 和 4500。添加、编辑、启用、停用和删除会自动同步系统服务。</p>
+                            <a-button type="primary" @click="applyConfig">重新应用 VPN 入站配置</a-button>
                         </a-card>
                     </a-col>
                 </a-row>
