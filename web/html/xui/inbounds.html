@@ -79,7 +79,7 @@
                             </template>
                             <template slot="traffic" slot-scope="text, dbInbound">
                                 <template v-if="dbInbound.isVPN">
-                                    <a-tag color="orange">用户流量见 VPN 用户管理</a-tag>
+                                    <a-tag color="orange">VPN 流量采集待接入</a-tag>
                                 </template>
                                 <template v-else>
                                 <a-tag color="blue">[[ sizeFormat(dbInbound.up) ]] / [[ sizeFormat(dbInbound.down) ]]</a-tag>
