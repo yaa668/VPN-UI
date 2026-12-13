@@ -66,6 +66,7 @@ type Credentials struct {
 	IKEv2Enabled bool `json:"ikev2Enabled"`
 	ServerHost string `json:"serverHost"`
 	ServerID string `json:"serverId"`
+	LocalID string `json:"localId"`
 	L2TPPassword string `json:"l2tpPassword"`
 	L2TPPSK string `json:"l2tpPsk"`
 	IKEv2PSK string `json:"ikev2Psk"`
@@ -119,6 +120,7 @@ func (m *Manager) GetCredentials(id uint) (Credentials, error) {
 		IKEv2Enabled: user.IKEv2Enabled,
 		ServerHost: settings.ServerHost,
 		ServerID: settings.ServerID,
+		LocalID: user.Username + "@" + settings.ServerID,
 		ExpiryTime: user.ExpiryTime,
 	}
 	if user.L2TPEnabled {
@@ -342,7 +344,7 @@ func (m *Manager) Apply() error {
 		if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.IKEv2Enabled || !settings.IKEv2Enabled { continue }
 		psk, decErr := DecryptSecret(user.PSKCipher)
 		if decErr != nil { return fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, decErr) }
-		secrets.WriteString(fmt.Sprintf("@%s @%s : PSK %q\n", settings.ServerID, user.Username, psk))
+		secrets.WriteString(fmt.Sprintf("@%s %s : PSK %q\n", settings.ServerID, user.Username+"@"+settings.ServerID, psk))
 	}
 
 	if err = ensureInclude("/etc/ipsec.conf", "include /etc/ipsec.d/*.conf"); err != nil { return err }
