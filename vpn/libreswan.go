@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -203,6 +204,15 @@ func validateLibreswanConfig() error {
 func validatePPPOptions() error {
 	if _, err := exec.LookPath("pppd"); err != nil {
 		return errors.New("未检测到 pppd，请安装 Debian ppp 软件包")
+	}
+	if _, err := os.Stat("/dev/ppp"); os.IsNotExist(err) {
+		if _, modprobeErr := exec.LookPath("modprobe"); modprobeErr == nil {
+			_ = exec.Command("modprobe", "ppp_generic").Run()
+			_ = exec.Command("modprobe", "pppol2tp").Run()
+		}
+	}
+	if _, err := os.Stat("/dev/ppp"); err != nil {
+		return errors.New("内核 PPP 设备 /dev/ppp 不存在，无法建立 L2TP 会话；请检查 ppp_generic 内核模块")
 	}
 	out, err := exec.Command("pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd").CombinedOutput()
 	if err != nil {
