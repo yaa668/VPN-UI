@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -44,12 +45,31 @@ type UserView struct {
 }
 
 type Settings struct {
-	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
-	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
-	L2TPPort     int    `json:"l2tpPort" form:"l2tpPort"`
-	L2TPPSK      string `json:"l2tpPsk" form:"l2tpPsk"`
-	ServerID     string `json:"serverId" form:"serverId"`
-	ServerHost   string `json:"serverHost" form:"serverHost"`
+	L2TPEnabled       bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled      bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort          int    `json:"l2tpPort" form:"l2tpPort"`
+	L2TPPSK           string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID          string `json:"serverId" form:"serverId"`
+	ServerHost        string `json:"serverHost" form:"serverHost"`
+	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
+	L2TPUsername      string `json:"-" form:"-"`
+	L2TPPassword      string `json:"-" form:"-"`
+}
+
+type L2TPInboundInput struct {
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSK          string `json:"psk"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type L2TPInboundView struct {
+	Username     string `json:"username"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSKSet       bool   `json:"pskSet"`
 }
 
 type ServiceStatus struct {
@@ -81,6 +101,102 @@ func NewManager() *Manager { return &Manager{} }
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,64}$`)
 var secretPattern = regexp.MustCompile(`^[A-Za-z0-9!@#$%^&*()_+=.,:-]{8,128}$`)
 var identityPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{1,127}$`)
+
+
+// GetL2TPInboundCredentials returns only non-secret metadata for the inbound editor.
+func (m *Manager) GetL2TPInboundCredentials(inboundID int) (L2TPInboundView, error) {
+	var view L2TPInboundView
+	if inboundID <= 0 {
+		return view, errors.New("无效 L2TP 入站 ID")
+	}
+	var record model.VPNInboundCredential
+	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
+	if database.IsNotFound(err) {
+		return view, nil
+	}
+	if err != nil {
+		return view, err
+	}
+	view.Username = record.Username
+	view.PasswordSet = record.PasswordCipher != ""
+	view.IPsecEnabled = record.IPsecEnabled
+	view.PSKSet = record.PSKCipher != ""
+	return view, nil
+}
+
+// ValidateL2TPInboundCredentials checks credentials before an inbound is saved.
+// Empty password / PSK fields are accepted on edit only when a saved value exists.
+func (m *Manager) ValidateL2TPInboundCredentials(inboundID int, input L2TPInboundInput) error {
+	input.Username = strings.TrimSpace(input.Username)
+	if !usernamePattern.MatchString(input.Username) {
+		return errors.New("L2TP 用户名必须为 3-64 位字母、数字、点、下划线或连字符")
+	}
+	var existing model.VPNInboundCredential
+	err := database.GetDB().First(&existing, "inbound_id = ?", inboundID).Error
+	if err != nil && !database.IsNotFound(err) {
+		return err
+	}
+	if input.Password != "" {
+		if !secretPattern.MatchString(input.Password) {
+			return errors.New("L2TP 密码需为 8-128 位，不支持空格")
+		}
+	} else if database.IsNotFound(err) || existing.PasswordCipher == "" {
+		return errors.New("请填写 L2TP 密码")
+	}
+	if input.IPsecEnabled {
+		if input.PSK != "" {
+			if !secretPattern.MatchString(input.PSK) {
+				return errors.New("IPsec 共享密钥需为 8-128 位，不支持空格")
+			}
+		} else if database.IsNotFound(err) || existing.PSKCipher == "" {
+			return errors.New("启用 IPsec 加密时必须填写共享密钥")
+		}
+	}
+	return nil
+}
+
+// SaveL2TPInboundCredentials encrypts and stores the account configured in the
+// inbound editor. Turning IPsec off clears its old PSK so plain L2TP is the default.
+func (m *Manager) SaveL2TPInboundCredentials(inboundID int, input L2TPInboundInput) error {
+	if err := m.ValidateL2TPInboundCredentials(inboundID, input); err != nil {
+		return err
+	}
+	input.Username = strings.TrimSpace(input.Username)
+	var record model.VPNInboundCredential
+	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
+	if err != nil && !database.IsNotFound(err) {
+		return err
+	}
+	if database.IsNotFound(err) {
+		record = model.VPNInboundCredential{InboundID: inboundID}
+	}
+	record.Username = input.Username
+	if input.Password != "" {
+		record.PasswordCipher, err = EncryptSecret(input.Password)
+		if err != nil {
+			return err
+		}
+	}
+	record.IPsecEnabled = input.IPsecEnabled
+	if input.IPsecEnabled {
+		if input.PSK != "" {
+			record.PSKCipher, err = EncryptSecret(input.PSK)
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		record.PSKCipher = ""
+	}
+	return database.GetDB().Save(&record).Error
+}
+
+func (m *Manager) DeleteL2TPInboundCredentials(inboundID int) error {
+	if inboundID <= 0 {
+		return nil
+	}
+	return database.GetDB().Delete(&model.VPNInboundCredential{}, "inbound_id = ?", inboundID).Error
+}
 
 func (m *Manager) ListUsers() ([]UserView, error) {
 	var users []model.VPNUser
@@ -301,6 +417,7 @@ func (m *Manager) GetSettings() (Settings, error) {
 	if inboundMode == "true" {
 		s.L2TPEnabled = false
 		s.IKEv2Enabled = false
+		s.L2TPIPsecEnabled = false
 		var inbounds []model.Inbound
 		if err = database.GetDB().Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
 			return s, err
@@ -314,10 +431,34 @@ func (m *Manager) GetSettings() (Settings, error) {
 			case model.L2TP:
 				s.L2TPEnabled = true
 				s.L2TPPort = inbound.Port
+				var credential model.VPNInboundCredential
+				credErr := database.GetDB().First(&credential, "inbound_id = ?", inbound.Id).Error
+				if credErr == nil {
+					s.L2TPIPsecEnabled = credential.IPsecEnabled
+					s.L2TPUsername = credential.Username
+					s.L2TPPassword, err = DecryptSecret(credential.PasswordCipher)
+					if err != nil {
+						return s, fmt.Errorf("解密 L2TP 入站密码失败: %w", err)
+					}
+					if credential.IPsecEnabled {
+						s.L2TPPSK, err = DecryptSecret(credential.PSKCipher)
+						if err != nil {
+							return s, fmt.Errorf("解密 L2TP IPsec 共享密钥失败: %w", err)
+						}
+					}
+				} else if database.IsNotFound(credErr) {
+					// Backward compatibility: existing inbound entries created before
+					// per-inbound credentials used the global L2TP PSK and VPN user list.
+					s.L2TPIPsecEnabled = true
+				} else {
+					return s, credErr
+				}
 			case model.IKEv2:
 				s.IKEv2Enabled = true
 			}
 		}
+	} else {
+		s.L2TPIPsecEnabled = s.L2TPEnabled
 	}
 	return s, nil
 }
@@ -389,16 +530,25 @@ func serviceActive(units ...string) (bool, string) {
 }
 
 func (m *Manager) Apply() error {
-	if os.Geteuid() != 0 { return errors.New("应用 VPN 配置需要 root 权限") }
-	if _, err := exec.LookPath("ipsec"); err != nil { return errors.New("未检测到 strongSwan，请先运行项目 install.sh") }
+	if os.Geteuid() != 0 {
+		return errors.New("应用 VPN 配置需要 root 权限")
+	}
 	settings, err := m.GetSettings()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
+	ipsecEnabled := settings.IKEv2Enabled || (settings.L2TPEnabled && settings.L2TPIPsecEnabled)
+	if ipsecEnabled {
+		if _, err := exec.LookPath("ipsec"); err != nil {
+			return errors.New("启用 IPsec 时未检测到 strongSwan，请先运行项目 install.sh")
+		}
+	}
 	var users []model.VPNUser
 	if err = database.GetDB().Find(&users).Error; err != nil { return err }
 
 	var conf strings.Builder
 	conf.WriteString("# Managed by VPN-UI. Do not edit this block manually.\n")
-	if settings.L2TPEnabled {
+	if settings.L2TPEnabled && settings.L2TPIPsecEnabled {
 		conf.WriteString("\nconn vpn-ui-l2tp\n")
 		conf.WriteString("    keyexchange=ikev1\n    authby=secret\n    type=transport\n")
 		if settings.L2TPPort < 1 || settings.L2TPPort > 65535 {
@@ -424,7 +574,10 @@ func (m *Manager) Apply() error {
 
 	var secrets strings.Builder
 	secrets.WriteString("# Managed by VPN-UI. Do not edit this block manually.\n")
-	if settings.L2TPEnabled {
+	if settings.L2TPEnabled && settings.L2TPIPsecEnabled {
+		if settings.L2TPPSK == "" {
+			return errors.New("启用 L2TP IPsec 时缺少共享密钥")
+		}
 		secrets.WriteString(fmt.Sprintf(": PSK %q\n", settings.L2TPPSK))
 	}
 	for _, user := range users {
@@ -456,14 +609,32 @@ func (m *Manager) Apply() error {
 		pppOptions := "ipcp-accept-local\nipcp-accept-remote\nms-dns 1.1.1.1\nms-dns 8.8.8.8\nname vpn-ui-l2tp\nrequire-mschap-v2\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nnoccp\nauth\nmtu 1280\nmru 1280\nlock\nconnect-delay 5000\n"
 		if err = writeManagedFile("/etc/xl2tpd/xl2tpd.conf", xl2tpd, 0644); err != nil { return err }
 		if err = writeManagedFile("/etc/ppp/options.xl2tpd", pppOptions, 0600); err != nil { return err }
-		var chap strings.Builder
+		chapUsers := make(map[string]string)
 		for _, user := range users {
-			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.L2TPEnabled { continue }
+			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= time.Now().Unix()*1000) || !user.L2TPEnabled {
+				continue
+			}
 			password, decErr := DecryptSecret(user.PasswordCipher)
-			if decErr != nil { return fmt.Errorf("解密用户 %s 的 L2TP 密码失败: %w", user.Username, decErr) }
-			chap.WriteString(fmt.Sprintf("%s vpn-ui-l2tp %s *\n", user.Username, password))
+			if decErr != nil {
+				return fmt.Errorf("解密用户 %s 的 L2TP 密码失败: %w", user.Username, decErr)
+			}
+			chapUsers[user.Username] = password
 		}
-		if err = replaceManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END", chap.String(), 0600); err != nil { return err }
+		if settings.L2TPUsername != "" && settings.L2TPPassword != "" {
+			chapUsers[settings.L2TPUsername] = settings.L2TPPassword
+		}
+		chapNames := make([]string, 0, len(chapUsers))
+		for username := range chapUsers {
+			chapNames = append(chapNames, username)
+		}
+		sort.Strings(chapNames)
+		var chap strings.Builder
+		for _, username := range chapNames {
+			chap.WriteString(fmt.Sprintf("%s vpn-ui-l2tp %s *\n", username, chapUsers[username]))
+		}
+		if err = replaceManagedBlock("/etc/ppp/chap-secrets", "VPN-UI BEGIN", "VPN-UI END", chap.String(), 0600); err != nil {
+			return err
+		}
 		if err = m.setSetting("l2tp_managed", "true"); err != nil { return err }
 	} else {
 		managed, getErr := m.getSetting("l2tp_managed", "false")
@@ -486,9 +657,18 @@ func (m *Manager) Apply() error {
 		}
 	}
 
-	if err = restartUnit("strongswan-starter", "strongswan"); err != nil { return err }
+	if ipsecEnabled {
+		if err = restartUnit("strongswan-starter", "strongswan"); err != nil {
+			return err
+		}
+	} else {
+		_ = exec.Command("systemctl", "stop", "strongswan-starter").Run()
+		_ = exec.Command("systemctl", "stop", "strongswan").Run()
+	}
 	if settings.L2TPEnabled {
-		if err = restartUnit("xl2tpd"); err != nil { return err }
+		if err = restartUnit("xl2tpd"); err != nil {
+			return err
+		}
 	}
 
 	// Dedicated firewall chain allows VPN-UI to remove stale VPN ports without
@@ -497,7 +677,7 @@ func (m *Manager) Apply() error {
 	if settings.L2TPEnabled {
 		l2tpPort = settings.L2TPPort
 	}
-	firewallConfig := fmt.Sprintf("IPSEC_ENABLED=%t\nL2TP_PORT=%d\n", settings.L2TPEnabled || settings.IKEv2Enabled, l2tpPort)
+	firewallConfig := fmt.Sprintf("IPSEC_ENABLED=%t\nL2TP_PORT=%d\n", ipsecEnabled, l2tpPort)
 	if err = writeManagedFile("/etc/x-ui/vpn-ui-firewall.env", firewallConfig, 0600); err != nil {
 		return err
 	}
