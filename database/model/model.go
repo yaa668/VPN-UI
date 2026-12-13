@@ -15,6 +15,8 @@ const (
 	Http        Protocol = "http"
 	Trojan      Protocol = "trojan"
 	Shadowsocks Protocol = "shadowsocks"
+	L2TP        Protocol = "l2tp"
+	IKEv2       Protocol = "ikev2"
 )
 
 type User struct {
@@ -41,6 +43,10 @@ type Inbound struct {
 	StreamSettings string   `json:"streamSettings" form:"streamSettings"`
 	Tag            string   `json:"tag" form:"tag" gorm:"unique"`
 	Sniffing       string   `json:"sniffing" form:"sniffing"`
+}
+
+func (i *Inbound) IsVPNProtocol() bool {
+	return i.Protocol == L2TP || i.Protocol == IKEv2
 }
 
 func (i *Inbound) GenXrayInboundConfig() *xray.InboundConfig {
