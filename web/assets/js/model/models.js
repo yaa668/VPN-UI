@@ -83,6 +83,18 @@ class DBInbound {
         return this.protocol === Protocols.HTTP;
     }
 
+    get isL2TP() {
+        return this.protocol === Protocols.L2TP;
+    }
+
+    get isIKEv2() {
+        return this.protocol === Protocols.IKEV2;
+    }
+
+    get isVPN() {
+        return this.isL2TP || this.isIKEv2;
+    }
+
     get address() {
         let address = location.hostname;
         if (!ObjectUtil.isEmpty(this.listen) && this.listen !== "0.0.0.0") {
