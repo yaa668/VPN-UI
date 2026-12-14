@@ -26,6 +26,32 @@ func TestBuildXL2TPDConfigUsesCustomPortAndL2TPDServiceName(t *testing.T) {
 	}
 }
 
+func TestBuildXL2TPDConfigAlwaysUsesDefaultLNSWithoutPeerACL(t *testing.T) {
+	got, err := buildXL2TPDConfig(1701)
+	if err != nil {
+		t.Fatalf("buildXL2TPDConfig() error = %v", err)
+	}
+	if !strings.Contains(got, "[global]\nport = 1701\naccess control = no\n") {
+		t.Fatalf("global xl2tpd context must explicitly disable LAC peer ACL: %s", got)
+	}
+	if !strings.Contains(got, "\n[lns default]\n") {
+		t.Fatalf("server LNS section must be named exactly 'default': %s", got)
+	}
+	if strings.Contains(got, "[lns vpn-ui]") || strings.Contains(got, "[lns l2tpd]") {
+		t.Fatalf("server LNS must not be given a custom name: %s", got)
+	}
+	for _, required := range []string{
+		"require chap = yes",
+		"refuse pap = yes",
+		"require authentication = yes",
+		"pppoptfile = /etc/ppp/options.xl2tpd",
+	} {
+		if !strings.Contains(got, required) {
+			t.Errorf("default LNS config missing %q", required)
+		}
+	}
+}
+
 func TestBuildPPPOptionsUsesHwdsl2PatternWithoutLock(t *testing.T) {
 	got := buildPPPOptions()
 	for _, want := range []string{
