@@ -27,7 +27,7 @@ func buildXL2TPDConfig(port int) (string, error) {
 		return "", fmt.Errorf("L2TP 入站端口无效: %d", port)
 	}
 	return fmt.Sprintf(
-		"[global]\nport = %d\n\n[lns default]\nip range = %s\nlocal ip = %s\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = %s\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n",
+		"[global]\nport = %d\naccess control = no\n\n[lns default]\nip range = %s\nlocal ip = %s\nrequire chap = yes\nrefuse pap = yes\nrequire authentication = yes\nname = %s\npppoptfile = /etc/ppp/options.xl2tpd\nlength bit = yes\n",
 		port, l2tpIPRange, l2tpLocalIP, l2tpServiceName,
 	), nil
 }
