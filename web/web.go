@@ -132,8 +132,7 @@ func (s *Server) getHtmlTemplate(funcMap template.FuncMap) (*template.Template, 
 		if d.IsDir() {
 			newT, err := t.ParseFS(htmlFS, path+"/*.html")
 			if err != nil {
-				// ignore
-				return nil
+				return common.NewError("parse HTML templates in ", path, ": ", err)
 			}
 			t = newT
 		}
@@ -150,7 +149,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		gin.SetMode(gin.DebugMode)
 	} else {
 		gin.DefaultWriter = io.Discard
-		gin.DefaultErrorWriter = io.Discard
+		// Keep panic stacks visible in journalctl. Silencing Gin's error
+		// writer made protected-page HTTP 500 responses impossible to debug.
+		gin.DefaultErrorWriter = os.Stderr
 		gin.SetMode(gin.ReleaseMode)
 	}
 
