@@ -55,7 +55,7 @@ type Status struct {
 	Loads    []float64 `json:"loads"`
 	TcpCount int       `json:"tcpCount"`
 	UdpCount int       `json:"udpCount"`
-	OnlineUsers int `json:"onlineUsers"`
+	OnlineUsers   int `json:"onlineUsers"`
 	OnlineDevices int `json:"onlineDevices"`
 	NetIO    struct {
 		Up   uint64 `json:"up"`
