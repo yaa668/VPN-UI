@@ -242,6 +242,9 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		jsonMsg(c, "修改", err)
 		return
 	}
+	if inbound.Protocol == model.IKEv2 && inbound.Port == 0 {
+		inbound.Port = 500
+	}
 	var vpnCredentials vpn.L2TPInboundInput
 	if inbound.IsVPNProtocol() {
 		if err = a.validateVPNInbound(inbound, id); err != nil {
