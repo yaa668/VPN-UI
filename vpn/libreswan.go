@@ -214,7 +214,13 @@ func validatePPPOptions() error {
 	if _, err := os.Stat("/dev/ppp"); err != nil {
 		return errors.New("内核 PPP 设备 /dev/ppp 不存在，无法建立 L2TP 会话；请检查 ppp_generic 内核模块")
 	}
-	out, err := exec.Command("pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd").CombinedOutput()
+	// This is a syntax-only validation. The production options file intentionally
+	// keeps "auth" so xl2tpd requires the client to authenticate with CHAP.
+	// pppd dryrun checks authentication secrets before any session exists, and
+	// must not reject a valid options file just because it is being validated
+	// before the generated chap-secrets file is available. "noauth" is an
+	// invocation-only override; it is NOT written to options.xl2tpd.
+	out, err := exec.Command("pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd", "noauth").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("PPP 配置校验失败: %s: %w", strings.TrimSpace(string(out)), err)
 	}
