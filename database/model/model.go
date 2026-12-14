@@ -62,7 +62,7 @@ func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
 	}
 
 	setEmail := func(user map[string]interface{}, index int) {
-		if strings.TrimSpace(fmt.Sprint(user["email"])) != "" && user["email"] != nil {
+		if email, ok := user["email"].(string); ok && strings.TrimSpace(email) != "" {
 			return
 		}
 		inboundID := i.Id
