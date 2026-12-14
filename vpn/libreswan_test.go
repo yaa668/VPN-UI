@@ -43,6 +43,12 @@ func TestBuildPPPOptionsUsesHwdsl2PatternWithoutLock(t *testing.T) {
 			t.Errorf("PPP options missing %q", want)
 		}
 	}
+	if !strings.Contains(got, "\nauth\n") {
+		t.Fatal("production PPP options must require peer authentication")
+	}
+	if strings.Contains(got, "\nnoauth\n") {
+		t.Fatal("production PPP options must not disable peer authentication")
+	}
 	if strings.Contains(got, "\nlock\n") {
 		t.Fatal("PPP options must not contain the unsupported lock option")
 	}
@@ -179,7 +185,7 @@ func TestGeneratedPPPOptionsPassPPPDParserWhenInstalled(t *testing.T) {
 	if err := os.WriteFile(path, []byte(buildPPPOptions()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{pppd, "dryrun", "notty", "file", path}
+	args := []string{pppd, "dryrun", "notty", "file", path, "noauth"}
 	if os.Geteuid() != 0 {
 		sudo, sudoErr := exec.LookPath("sudo")
 		if sudoErr != nil {
