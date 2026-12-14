@@ -89,7 +89,7 @@ func endpointPortAndHost(value string) (int, string, bool) {
 		return 0, "", false
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
-	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() {
+	if ip == nil {
 		return 0, "", false
 	}
 	return port, ip.String(), true
@@ -112,7 +112,8 @@ func parseEstablishedTCPClientIPs(output string, ports map[int]struct{}) map[int
 			continue
 		}
 		_, remoteIP, ok := endpointPortAndHost(fields[4])
-		if !ok || remoteIP == "0.0.0.0" || remoteIP == "::" {
+		remoteAddress := net.ParseIP(remoteIP)
+		if !ok || remoteAddress == nil || remoteAddress.IsLoopback() || remoteAddress.IsUnspecified() || remoteAddress.IsMulticast() {
 			continue
 		}
 		if result[localPort] == nil {
