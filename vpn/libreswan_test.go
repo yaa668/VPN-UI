@@ -126,6 +126,43 @@ func TestBuildLibreswanConfigForIKEv2PSK(t *testing.T) {
 	}
 }
 
+func TestLibreswanRereadSecretsUsesDebianCompatibleAutoCommand(t *testing.T) {
+	got := libreswanRereadSecretsArgs()
+	want := []string{"auto", "--rereadsecrets"}
+	if len(got) != len(want) {
+		t.Fatalf("Libreswan reread args = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Libreswan reread args = %#v, want %#v", got, want)
+		}
+	}
+}
+
+func TestLibreswanAutoRereadSecretsCommandIsRecognizedWhenInstalled(t *testing.T) {
+	ipsec, err := exec.LookPath("ipsec")
+	if err != nil {
+		t.Skip("Libreswan is not installed in this environment")
+	}
+	args := append([]string{ipsec}, libreswanRereadSecretsArgs()...)
+	out, runErr := exec.Command(args[0], args[1:]...).CombinedOutput()
+	output := strings.ToLower(strings.TrimSpace(string(out)))
+	for _, unsupported := range []string{"unknown ipsec command", "unknown option", "command not found", "not found"} {
+		if strings.Contains(output, unsupported) {
+			t.Fatalf("Libreswan rejected its supported auto secret-reload command: %s", output)
+		}
+	}
+	if runErr != nil &&
+		!strings.Contains(output, "pluto") &&
+		!strings.Contains(output, "whack") &&
+		!strings.Contains(output, "socket") &&
+		!strings.Contains(output, "daemon") &&
+		!strings.Contains(output, "no such file") &&
+		!strings.Contains(output, "not running") {
+		t.Fatalf("unexpected Libreswan secret-reload command error: %s: %v", output, runErr)
+	}
+}
+
 func TestLibreswanID(t *testing.T) {
 	if got := libreswanID("203.0.113.10"); got != "203.0.113.10" {
 		t.Fatalf("IP identity = %q", got)
