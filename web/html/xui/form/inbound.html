@@ -72,7 +72,7 @@
         </a-form-item>
         <a-form-item v-if="inbound.settings.ipsecEnabled" label="IPsec 共享密钥">
             <a-input-password v-model="inbound.settings.psk"
-                              :placeholder="inbound.settings.pskSet ? '留空保持原共享密钥' : '请输入 8-128 位共享密钥'"
+                              :placeholder="inbound.settings.pskSet ? '留空保持原共享密钥' : '请输入至少 16 位共享密钥（建议 20 位以上）'"
                               style="width: 220px;"></a-input-password>
         </a-form-item>
     </a-form>
@@ -82,7 +82,7 @@
              style="margin: 8px 0 16px;"></a-alert>
     <a-alert v-else type="info" show-icon
              message="L2TP/IPsec 加密模式"
-             description="启用后客户端需选择 L2TP/IPsec PSK，并填写相同共享密钥；服务器需开放 UDP 500、4500 和此处设置的 L2TP UDP 端口。"
+             description="共享密钥至少 16 位（建议使用 20 位以上随机字符）；客户端需选择 L2TP/IPsec PSK 并填写相同密钥。服务器需开放 UDP 500、4500 和此处设置的 L2TP UDP 端口。L2TP 用户名和密码规则保持不变。"
              style="margin: 8px 0 16px;"></a-alert>
 </template>
 <template v-if="inbound.isIKEv2">
