@@ -89,12 +89,12 @@
     <a-form layout="inline" style="margin: 8px 0 12px;">
         <a-form-item label="VPN 用户名" required>
             <a-input v-model.trim="inbound.settings.username"
-                     placeholder="3-64 位字母、数字、点、下划线或连字符"
+                     placeholder="必填，不限制长度（字母、数字、点、下划线、连字符）"
                      style="width: 220px;"></a-input>
         </a-form-item>
         <a-form-item label="IKEv2 PSK" required>
             <a-input-password v-model="inbound.settings.psk"
-                              :placeholder="inbound.settings.pskSet ? '留空保持原 PSK' : '请输入 8-128 位 PSK'"
+                              :placeholder="inbound.settings.pskSet ? '留空保持原 PSK' : '必填，不限制长度'"
                               style="width: 220px;"></a-input-password>
         </a-form-item>
     </a-form>
