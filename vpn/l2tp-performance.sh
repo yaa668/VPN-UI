@@ -115,7 +115,7 @@ show_status() {
   fi
   if [[ -r /proc/crypto ]]; then
     echo "内核 AES 实现（仅列出可用实现，不代表当前连接实际选用）："
-    awk 'BEGIN { RS=""; FS="\\n" } /name *: (aes|gcm\\(aes\\))/ { for (i=1;i<=NF;i++) if ($i ~ /^(name|driver|priority|module) *:/) print "  " $i }' /proc/crypto | head -n 24 || true
+    awk 'BEGIN { RS=""; FS="\n" } /name *: (aes|gcm\(aes\))/ { for (i=1;i<=NF;i++) if ($i ~ /^(name|driver|priority|module) *:/) print "  " $i }' /proc/crypto | head -n 24 || true
   fi
 }
 
