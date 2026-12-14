@@ -152,12 +152,11 @@ func TestBuildLibreswanConfigRejectsShortL2TPPSK(t *testing.T) {
 	}
 }
 
-func TestBuildLibreswanConfigForIKEv2PSK(t *testing.T) {
+func TestBuildLibreswanConfigForAndroidIKEv2PSKWithoutClientIdentifier(t *testing.T) {
 	settings := Settings{
-		IKEv2Enabled:  true,
-		ServerID:      "vpn.example.com",
-		IKEv2Username: "mobile-user",
-		IKEv2PSK:      "example-ikev2-psk-123456",
+		IKEv2Enabled: true,
+		ServerID:     "vpn.example.com",
+		IKEv2PSK:     "example-ikev2-psk-123456",
 	}
 	conf, secrets, err := buildLibreswanConfig(settings, nil)
 	if err != nil {
@@ -166,17 +165,64 @@ func TestBuildLibreswanConfigForIKEv2PSK(t *testing.T) {
 	for _, want := range []string{
 		"conn vpn-ui-ikev2-psk",
 		"leftid=@vpn.example.com",
+		"rightid=%any",
 		"rightaddresspool=10.20.0.10-10.20.0.200",
 		"ikev2=insist",
 		"authby=secret",
 		"modecfgdns=1.1.1.1,8.8.8.8",
+		"ike=aes_gcm-sha2_256;modp2048,aes256-sha2;modp2048,aes128-sha2;modp2048",
+		"phase2alg=aes_gcm-null,aes256-sha2,aes128-sha2",
 	} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("Libreswan IKEv2 config missing %q", want)
 		}
 	}
-	if !strings.Contains(secrets, "@vpn.example.com mobile-user@vpn.example.com : PSK \"example-ikev2-psk-123456\"") {
-		t.Fatalf("missing per-inbound IKEv2 PSK secret: %s", secrets)
+	if !strings.Contains(secrets, "@vpn.example.com %any : PSK \"example-ikev2-psk-123456\"") {
+		t.Fatalf("missing wildcard Android-compatible IKEv2 PSK secret: %s", secrets)
+	}
+	if strings.Contains(conf, "mobile-user") || strings.Contains(secrets, "mobile-user") {
+		t.Fatal("native Android PSK mode must not require a VPN username")
+	}
+}
+
+func TestBuildLibreswanConfigForIKEv2PSKWithOptionalIdentifierAndCustomPort(t *testing.T) {
+	settings := Settings{
+		IKEv2Enabled:    true,
+		ServerID:        "vpn.example.com",
+		IKEv2Identifier: "android-client",
+		IKEv2PSK:        "example-ikev2-psk-123456",
+		IKEv2CustomPort:  15555,
+	}
+	conf, secrets, err := buildLibreswanConfig(settings, nil)
+	if err != nil {
+		t.Fatalf("buildLibreswanConfig() error = %v", err)
+	}
+	for _, want := range []string{
+		"conn vpn-ui-ikev2-psk",
+		"rightid=@android-client",
+		"conn vpn-ui-ikev2-psk-custom",
+		"leftikeport=15555",
+		"also=vpn-ui-ikev2-psk",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("Libreswan custom IKEv2 config missing %q", want)
+		}
+	}
+	if !strings.Contains(secrets, "@vpn.example.com @android-client : PSK \"example-ikev2-psk-123456\"") {
+		t.Fatalf("missing identifier-specific IKEv2 PSK secret: %s", secrets)
+	}
+}
+
+func TestValidateIKEv2InboundPortKeepsStandardPortsAndRejectsNATTAsCustom(t *testing.T) {
+	for _, port := range []int{500, 15000, 65535} {
+		if err := ValidateIKEv2InboundPort(port); err != nil {
+			t.Errorf("ValidateIKEv2InboundPort(%d) unexpectedly failed: %v", port, err)
+		}
+	}
+	for _, port := range []int{0, 4500, 65536} {
+		if err := ValidateIKEv2InboundPort(port); err == nil {
+			t.Errorf("ValidateIKEv2InboundPort(%d) unexpectedly succeeded", port)
+		}
 	}
 }
 
@@ -239,10 +285,10 @@ func TestGeneratedLibreswanConfigPassesParserWhenInstalled(t *testing.T) {
 		L2TPIPsecEnabled: true,
 		L2TPPort:         1701,
 		L2TPPSK:          "example-l2tp-psk-123456",
-		IKEv2Enabled:     true,
-		ServerID:         "vpn.example.com",
-		IKEv2Username:    "mobile-user",
-		IKEv2PSK:         "example-ikev2-psk-123456",
+		IKEv2Enabled:    true,
+		ServerID:        "vpn.example.com",
+		IKEv2PSK:        "example-ikev2-psk-123456",
+		IKEv2CustomPort: 15555,
 	}
 	conf, _, err := buildLibreswanConfig(settings, nil)
 	if err != nil {
@@ -340,23 +386,18 @@ func TestBuildCHAPSecretsQuotesWhitespaceAndPunctuation(t *testing.T) {
 }
 
 
-func TestValidateIKEv2UsernameRequiresValueWithoutLengthLimit(t *testing.T) {
-	accepted := []string{
-		"a",
-		"ab",
-		"user_1.test-name",
-		strings.Repeat("u", 512),
-	}
+func TestValidateIKEv2IdentifierIsOptionalAndValidatedWhenSet(t *testing.T) {
+	accepted := []string{"", "android-client", "client_1", "client@example.com", "203.0.113.10"}
 	for _, value := range accepted {
-		if err := validateIKEv2Username(value); err != nil {
-			t.Errorf("validateIKEv2Username(%q) unexpectedly failed: %v", value, err)
+		if err := validateIKEv2Identifier(value); err != nil {
+			t.Errorf("validateIKEv2Identifier(%q) unexpectedly failed: %v", value, err)
 		}
 	}
 
-	rejected := []string{"", "   ", "user name", "bad\\nuser", "用户名"}
+	rejected := []string{"client id", "bad\\nidentifier", "标识符", strings.Repeat("a", 129)}
 	for _, value := range rejected {
-		if err := validateIKEv2Username(value); err == nil {
-			t.Errorf("validateIKEv2Username(%q) unexpectedly succeeded", value)
+		if err := validateIKEv2Identifier(value); err == nil {
+			t.Errorf("validateIKEv2Identifier(%q) unexpectedly succeeded", value)
 		}
 	}
 }
