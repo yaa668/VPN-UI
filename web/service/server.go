@@ -20,6 +20,7 @@ import (
 	"x-ui/logger"
 	"x-ui/util/sys"
 	"x-ui/xray"
+	"x-ui/vpn"
 )
 
 type ProcessState string
@@ -54,6 +55,8 @@ type Status struct {
 	Loads    []float64 `json:"loads"`
 	TcpCount int       `json:"tcpCount"`
 	UdpCount int       `json:"udpCount"`
+	OnlineUsers int `json:"onlineUsers"`
+	OnlineDevices int `json:"onlineDevices"`
 	NetIO    struct {
 		Up   uint64 `json:"up"`
 		Down uint64 `json:"down"`
@@ -152,6 +155,10 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	if err != nil {
 		logger.Warning("get udp connections failed:", err)
 	}
+
+	vpnOnline := vpn.NewManager().GetOnlineStats()
+	status.OnlineUsers = vpnOnline.Users
+	status.OnlineDevices = vpnOnline.Devices
 
 	if s.xrayService.IsXrayRunning() {
 		status.Xray.State = Running
