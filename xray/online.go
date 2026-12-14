@@ -200,20 +200,18 @@ func GetActiveClientIPs(endpoints []InboundEndpoint) map[int]map[string]struct{}
 		mergeClientIPMaps(result, parseEstablishedTCPClientIPs(string(output), ports))
 	}
 
-	var conntrackOutput []byte
 	if _, err := exec.LookPath("conntrack"); err == nil {
-		conntrackOutput, _ = exec.Command("conntrack", "-L", "-p", "udp").CombinedOutput()
-	}
-	if len(conntrackOutput) == 0 {
-		for _, path := range []string{"/proc/net/nf_conntrack", "/proc/net/ip_conntrack"} {
-			if data, err := os.ReadFile(path); err == nil {
-				conntrackOutput = data
-				break
-			}
+		if output, err := exec.Command("conntrack", "-L", "-p", "udp").CombinedOutput(); len(output) > 0 {
+			mergeClientIPMaps(result, parseUDPConntrackClientIPs(string(output), ports))
 		}
 	}
-	if len(conntrackOutput) > 0 {
-		mergeClientIPMaps(result, parseUDPConntrackClientIPs(string(conntrackOutput), ports))
+	// Read procfs as a fallback and as a second source when conntrack CLI
+	// exists but is restricted by container permissions.
+	for _, path := range []string{"/proc/net/nf_conntrack", "/proc/net/ip_conntrack"} {
+		if data, err := os.ReadFile(path); err == nil {
+			mergeClientIPMaps(result, parseUDPConntrackClientIPs(string(data), ports))
+			break
+		}
 	}
 	return result
 }
