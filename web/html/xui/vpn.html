@@ -24,11 +24,11 @@
                             <a-row :gutter="12">
                                 <a-col :span="12">
                                     <div>Libreswan / IPsec</div>
-                                    <a-tag :color="status.ipsecActive ? 'green' : 'red'">[[ status.ipsecActive ? '运行中' : '未运行' ]]</a-tag>
+                                    <a-tag :color="!status.ipsecRequired ? 'default' : (status.ipsecActive ? 'green' : 'red')">[[ !status.ipsecRequired ? '无需启动' : (status.ipsecActive ? '运行中' : '未运行') ]]</a-tag>
                                 </a-col>
                                 <a-col :span="12">
                                     <div>xl2tpd</div>
-                                    <a-tag :color="status.xl2tpdActive ? 'green' : 'red'">[[ status.xl2tpdActive ? '运行中' : '未运行' ]]</a-tag>
+                                    <a-tag :color="!status.xl2tpdRequired ? 'default' : (status.xl2tpdActive ? 'green' : 'red')">[[ !status.xl2tpdRequired ? '未启用' : (status.xl2tpdActive ? '运行中' : '未运行') ]]</a-tag>
                                 </a-col>
                             </a-row>
                             <a-row :gutter="12" style="margin-top:12px">
@@ -54,14 +54,16 @@
                                 </a-col>
                                 <a-col :span="12" style="margin-top:8px">
                                     <div>L2TP NAT</div>
-                                    <a-tag :color="status.l2tpNatReady ? 'green' : 'orange'">[[ status.l2tpNatReady ? '已配置' : '未配置/未启用' ]]</a-tag>
+                                    <a-tag :color="!status.l2tpNatRequired ? 'default' : (status.l2tpNatReady ? 'green' : 'red')">[[ !status.l2tpNatRequired ? '未启用' : (status.l2tpNatReady ? '已配置' : '缺失') ]]</a-tag>
                                 </a-col>
                                 <a-col :span="12" style="margin-top:8px">
                                     <div>IKEv2 NAT</div>
-                                    <a-tag :color="status.ikev2NatReady ? 'green' : 'orange'">[[ status.ikev2NatReady ? '已配置' : '未配置/未启用' ]]</a-tag>
+                                    <a-tag :color="!status.ikev2NatRequired ? 'default' : (status.ikev2NatReady ? 'green' : 'red')">[[ !status.ikev2NatRequired ? '未启用' : (status.ikev2NatReady ? '已配置' : '缺失') ]]</a-tag>
                                 </a-col>
                             </a-row>
-                            <div class="vpn-muted" style="margin-top:12px">状态来自服务器实时检测。PPP 接口代表真实 L2TP 会话；NAT 和转发链用于判断客户端数据是否具备出站条件。协议启用、停用、端口修改和删除统一在“入站列表”操作。</div>
+                            <a-alert v-if="status.configError" type="error" show-icon style="margin-top:12px" message="VPN 入站配置读取失败" :description="status.configError"></a-alert>
+                            <a-alert v-if="status.lastApplyError" type="error" show-icon style="margin-top:12px" message="最近一次 VPN 配置应用失败" :description="status.lastApplyError"></a-alert>
+                            <div class="vpn-muted" style="margin-top:12px">状态来自服务器实时检测。普通 L2TP 不启用 IPsec 时，IPsec 显示“无需启动”；未启用的协议不会标记为故障。PPP 接口代表真实 L2TP 会话；NAT 和转发链用于判断客户端数据是否具备出站条件。协议启用、停用、端口修改和删除统一在“入站列表”操作。</div>
                             <a-button style="margin-top:12px" @click="loadAll">刷新状态</a-button>
                         </a-card>
                     </a-col>
@@ -111,7 +113,7 @@
         data: {
             siderDrawer,
             spinning: false,
-            status: {ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppInterfaces:[], pppDeviceReady:false, ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false},
+            status: {l2tpEnabled:false, ikev2Enabled:false, ipsecRequired:false, xl2tpdRequired:false, l2tpNatRequired:false, ikev2NatRequired:false, ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppInterfaces:[], pppDeviceReady:false, ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false, configError:'', lastApplyError:''},
             settings: {l2tpEnabled:false, ikev2Enabled:false, l2tpPsk:'', serverId:'vpn-ui-server', serverHost:''},
         },
         methods: {
