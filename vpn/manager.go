@@ -710,6 +710,7 @@ func (m *Manager) Apply() error {
 		_ = m.setSetting("vpn_last_apply_error", err.Error())
 		return err
 	}
+	m.resetTrafficCounterSnapshot()
 	_ = m.setSetting("vpn_last_apply_error", "")
 	return nil
 }
