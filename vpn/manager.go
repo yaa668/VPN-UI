@@ -53,12 +53,14 @@ type Settings struct {
 	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
 	L2TPUsername      string `json:"-" form:"-"`
 	L2TPPassword      string `json:"-" form:"-"`
-	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2Identifier   string `json:"-" form:"-"`
+	IKEv2CustomPort   int    `json:"-" form:"-"`
 	IKEv2PSK          string `json:"-" form:"-"`
 }
 
 type L2TPInboundInput struct {
 	Username     string `json:"username"`
+	Identifier   string `json:"identifier"`
 	Password     string `json:"password"`
 	PasswordSet  bool   `json:"passwordSet"`
 	IPsecEnabled bool   `json:"ipsecEnabled"`
@@ -68,6 +70,7 @@ type L2TPInboundInput struct {
 
 type L2TPInboundView struct {
 	Username     string `json:"username"`
+	Identifier   string `json:"identifier"`
 	PasswordSet  bool   `json:"passwordSet"`
 	IPsecEnabled bool   `json:"ipsecEnabled"`
 	PSKSet       bool   `json:"pskSet"`
@@ -119,10 +122,22 @@ var usernamePattern = regexp.MustCompile("^[A-Za-z0-9_.-]{3,64}$")
 var secretPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]{8,128}$")
 // IKEv2 inbound credentials keep the existing safe character sets but have no
 // minimum or maximum length. The legacy VPN-user validators above stay unchanged.
-var ikev2UsernamePattern = regexp.MustCompile("^[A-Za-z0-9_.-]+$")
 var ikev2PSKPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]+$")
+var ikev2IdentifierPattern = regexp.MustCompile("^[A-Za-z0-9_.@:-]{1,128}$")
 var l2tpIPsecPSKPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]{16,128}$")
 var identityPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9.-]{1,127}$")
+
+// ValidateIKEv2InboundPort accepts the standard UDP 500 entry or an
+// additional non-standard IKE port. UDP 4500 remains reserved for NAT-T.
+func ValidateIKEv2InboundPort(port int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("IKEv2 附加 UDP 端口必须在 1-65535 之间")
+	}
+	if port == 4500 {
+		return errors.New("UDP 4500 是 IKEv2 NAT-T 标准端口，不能作为自定义端口")
+	}
+	return nil
+}
 
 func validateL2TPIPsecPSK(value string) error {
 	if !l2tpIPsecPSKPattern.MatchString(value) {
@@ -254,18 +269,17 @@ func (m *Manager) GetIKEv2InboundCredentials(inboundID int) (L2TPInboundView, er
 	if err != nil {
 		return view, err
 	}
-	view.Username = record.Username
+	view.Identifier = record.IKEv2Identifier
 	view.PSKSet = record.PSKCipher != ""
 	return view, nil
 }
 
-func validateIKEv2Username(value string) error {
-	value = strings.TrimSpace(value)
+func validateIKEv2Identifier(value string) error {
 	if value == "" {
-		return errors.New("请填写 IKEv2 用户名")
+		return nil
 	}
-	if !ikev2UsernamePattern.MatchString(value) {
-		return errors.New("IKEv2 用户名仅支持字母、数字、点、下划线和连字符")
+	if !ikev2IdentifierPattern.MatchString(value) {
+		return errors.New("IPSec 标识符仅支持 1-128 位字母、数字、点、下划线、@、冒号和连字符")
 	}
 	return nil
 }
@@ -281,8 +295,8 @@ func validateIKEv2PSK(value string) error {
 }
 
 func (m *Manager) ValidateIKEv2InboundCredentials(inboundID int, input L2TPInboundInput) error {
-	input.Username = strings.TrimSpace(input.Username)
-	if err := validateIKEv2Username(input.Username); err != nil {
+	input.Identifier = strings.TrimSpace(input.Identifier)
+	if err := validateIKEv2Identifier(input.Identifier); err != nil {
 		return err
 	}
 	var existing model.VPNInboundCredential
@@ -304,7 +318,7 @@ func (m *Manager) SaveIKEv2InboundCredentials(inboundID int, input L2TPInboundIn
 	if err := m.ValidateIKEv2InboundCredentials(inboundID, input); err != nil {
 		return err
 	}
-	input.Username = strings.TrimSpace(input.Username)
+	input.Identifier = strings.TrimSpace(input.Identifier)
 	var record model.VPNInboundCredential
 	err := database.GetDB().First(&record, "inbound_id = ?", inboundID).Error
 	if err != nil && !database.IsNotFound(err) {
@@ -313,7 +327,10 @@ func (m *Manager) SaveIKEv2InboundCredentials(inboundID int, input L2TPInboundIn
 	if database.IsNotFound(err) {
 		record = model.VPNInboundCredential{InboundID: inboundID}
 	}
-	record.Username = input.Username
+	// Native Android IKEv2/IPSec PSK authenticates with the shared secret.
+	// A separate client identifier is optional and is not a VPN username.
+	record.Username = ""
+	record.IKEv2Identifier = input.Identifier
 	record.PasswordCipher = ""
 	record.IPsecEnabled = false
 	if input.PSK != "" {
@@ -535,6 +552,7 @@ func (m *Manager) GetSettings() (Settings, error) {
 	s.L2TPEnabled = l2tp == "true"
 	s.IKEv2Enabled = ikev2 == "true"
 	s.L2TPPort = 1701
+	s.IKEv2CustomPort = 500
 	s.ServerID = serverID
 	s.ServerHost = host
 
@@ -588,10 +606,11 @@ func (m *Manager) GetSettings() (Settings, error) {
 				}
 			case model.IKEv2:
 				s.IKEv2Enabled = true
+				s.IKEv2CustomPort = inbound.Port
 				var credential model.VPNInboundCredential
 				credErr := database.GetDB().First(&credential, "inbound_id = ?", inbound.Id).Error
 				if credErr == nil {
-					s.IKEv2Username = credential.Username
+					s.IKEv2Identifier = credential.IKEv2Identifier
 					s.IKEv2PSK, err = DecryptSecret(credential.PSKCipher)
 					if err != nil {
 						return s, fmt.Errorf("解密 IKEv2 入站 PSK 失败: %w", err)
@@ -880,9 +899,13 @@ func (m *Manager) apply() error {
 	if settings.L2TPEnabled {
 		l2tpPort = settings.L2TPPort
 	}
+	ikev2CustomPort := 0
+	if settings.IKEv2Enabled && settings.IKEv2CustomPort != 500 {
+		ikev2CustomPort = settings.IKEv2CustomPort
+	}
 	firewallConfig := fmt.Sprintf(
-		"IPSEC_ENABLED=%t\nIKEV2_ENABLED=%t\nL2TP_ENABLED=%t\nL2TP_IPSEC_ENABLED=%t\nL2TP_PORT=%d\n",
-		ipsecEnabled, settings.IKEv2Enabled, settings.L2TPEnabled,
+		"IPSEC_ENABLED=%t\nIKEV2_ENABLED=%t\nIKEV2_CUSTOM_PORT=%d\nL2TP_ENABLED=%t\nL2TP_IPSEC_ENABLED=%t\nL2TP_PORT=%d\n",
+		ipsecEnabled, settings.IKEv2Enabled, ikev2CustomPort, settings.L2TPEnabled,
 		settings.L2TPEnabled && settings.L2TPIPsecEnabled, l2tpPort,
 	)
 	firewallChanged, err := writeManagedFileIfChanged("/etc/x-ui/vpn-ui-firewall.env", firewallConfig, 0600)
