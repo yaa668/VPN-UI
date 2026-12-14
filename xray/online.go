@@ -1,6 +1,7 @@
 package xray
 
 import (
+	"context"
 	"net"
 	"os"
 	"os/exec"
@@ -220,14 +221,18 @@ func GetActiveClientIPs(endpoints []InboundEndpoint) map[int]map[string]struct{}
 	}
 
 	result := make(map[int]map[string]struct{})
-	if output, err := exec.Command("ss", "-Htn", "state", "established").CombinedOutput(); err == nil {
+	ssContext, cancelSS := context.WithTimeout(context.Background(), time.Second)
+	if output, err := exec.CommandContext(ssContext, "ss", "-Htn", "state", "established").CombinedOutput(); err == nil {
 		mergeClientIPMaps(result, parseEstablishedTCPClientIPs(string(output), ports))
 	}
+	cancelSS()
 
 	if _, err := exec.LookPath("conntrack"); err == nil {
-		if output, err := exec.Command("conntrack", "-L", "-p", "udp").CombinedOutput(); err == nil && len(output) > 0 {
+		conntrackContext, cancelConntrack := context.WithTimeout(context.Background(), 2*time.Second)
+		if output, err := exec.CommandContext(conntrackContext, "conntrack", "-L", "-p", "udp").CombinedOutput(); err == nil && len(output) > 0 {
 			mergeClientIPMaps(result, parseUDPConntrackClientIPs(string(output), ports))
 		}
+		cancelConntrack()
 	}
 	// Read procfs as a fallback and as a second source when conntrack CLI
 	// exists but is restricted by container permissions.
