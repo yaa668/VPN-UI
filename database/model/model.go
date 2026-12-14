@@ -1,7 +1,9 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"x-ui/util/json_util"
 	"x-ui/xray"
 )
@@ -49,6 +51,61 @@ func (i *Inbound) IsVPNProtocol() bool {
 	return i.Protocol == L2TP || i.Protocol == IKEv2
 }
 
+// xraySettingsWithStatsIdentity adds a stable, internal Xray email to protocols
+// that support per-user statistics. It changes only the generated runtime
+// config; the credentials/settings stored in the database remain untouched.
+func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
+	raw := json_util.RawMessage(i.Settings)
+	var settings map[string]interface{}
+	if err := json.Unmarshal(raw, &settings); err != nil || settings == nil {
+		return raw
+	}
+
+	setEmail := func(user map[string]interface{}, index int) {
+		if strings.TrimSpace(fmt.Sprint(user["email"])) != "" && user["email"] != nil {
+			return
+		}
+		inboundID := i.Id
+		if inboundID <= 0 {
+			inboundID = i.Port
+		}
+		user["email"] = fmt.Sprintf("vpnui-inbound-%d-client-%d@local", inboundID, index)
+	}
+
+	switch i.Protocol {
+	case VMess, VLESS, Trojan:
+		clients, ok := settings["clients"].([]interface{})
+		if !ok {
+			clients, _ = settings["users"].([]interface{})
+		}
+		for index, value := range clients {
+			if user, ok := value.(map[string]interface{}); ok {
+				setEmail(user, index)
+			}
+		}
+	case Shadowsocks:
+		clients, ok := settings["clients"].([]interface{})
+		if !ok {
+			clients, _ = settings["users"].([]interface{})
+		}
+		if len(clients) > 0 {
+			for index, value := range clients {
+				if user, ok := value.(map[string]interface{}); ok {
+					setEmail(user, index)
+				}
+			}
+		} else {
+			setEmail(settings, 0)
+		}
+	}
+
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return raw
+	}
+	return json_util.RawMessage(encoded)
+}
+
 func (i *Inbound) GenXrayInboundConfig() *xray.InboundConfig {
 	listen := i.Listen
 	if listen != "" {
@@ -58,7 +115,7 @@ func (i *Inbound) GenXrayInboundConfig() *xray.InboundConfig {
 		Listen:         json_util.RawMessage(listen),
 		Port:           i.Port,
 		Protocol:       string(i.Protocol),
-		Settings:       json_util.RawMessage(i.Settings),
+		Settings:       i.xraySettingsWithStatsIdentity(),
 		StreamSettings: json_util.RawMessage(i.StreamSettings),
 		Tag:            i.Tag,
 		Sniffing:       json_util.RawMessage(i.Sniffing),
