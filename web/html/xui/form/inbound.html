@@ -24,8 +24,12 @@
         </span>
         <a-input v-model.trim="inbound.listen"></a-input>
     </a-form-item>
-    <a-form-item label="入站端口">
-        <a-input type="number" v-model.number="inbound.port" :min="1" :max="65535" :disabled="inbound.isIKEv2"></a-input>
+    <a-form-item :label="inbound.isIKEv2 ? '附加 UDP 端口' : '入站端口'">
+        <a-input type="number" v-model.number="inbound.port" :min="1" :max="65535"
+                 :placeholder="inbound.isIKEv2 ? '500=仅使用标准端口' : ''"></a-input>
+        <div v-if="inbound.isIKEv2" style="font-size:12px;color:rgba(0,0,0,.45);max-width:320px;">
+            标准 UDP 500/4500 始终保留；填 500 表示不增加端口，填写其他端口则额外开放该 UDP 端口。
+        </div>
     </a-form-item>
     <a-form-item v-if="!inbound.isVPN">
         <span slot="label">
@@ -87,19 +91,19 @@
 </template>
 <template v-if="inbound.isIKEv2">
     <a-form layout="inline" style="margin: 8px 0 12px;">
-        <a-form-item label="VPN 用户名" required>
-            <a-input v-model.trim="inbound.settings.username"
-                     placeholder="必填，不限制长度（字母、数字、点、下划线、连字符）"
-                     style="width: 220px;"></a-input>
+        <a-form-item label="IPSec 标识符（可选）">
+            <a-input v-model.trim="inbound.settings.identifier"
+                     placeholder="与手机端 IPSec 标识符一致；手机留空时此处也留空"
+                     style="width: 300px;"></a-input>
         </a-form-item>
-        <a-form-item label="IKEv2 PSK" required>
+        <a-form-item label="IPSec 预共享密钥（PSK）" required>
             <a-input-password v-model="inbound.settings.psk"
                               :placeholder="inbound.settings.pskSet ? '留空保持原 PSK' : '必填，不限制长度'"
-                              style="width: 220px;"></a-input-password>
+                              style="width: 260px;"></a-input-password>
         </a-form-item>
     </a-form>
-    <a-alert type="info" show-icon message="IKEv2/IPSec PSK 入站"
-             description="账号和 PSK 直接在此入站中配置。原生 IKEv2 使用 UDP 500，NAT-T 使用 UDP 4500；端口 500 固定，保存后自动同步 Libreswan 配置。服务器地址和 Remote ID 在“VPN 协议管理”的服务器参数中设置。"
+    <a-alert type="info" show-icon message="Android 原生 IKEv2/IPSec PSK 兼容模式"
+             description="手机端选择“IKEv2/IPSec PSK”：服务器地址填写 VPN 协议管理中的服务器地址；IPSec 标识符可留空，若在此填写则手机端必须填写相同值；预共享密钥填写上方 PSK。UDP 500 和 NAT-T 4500 始终保留。附加 UDP 端口仅供支持自定义 IKE 端口的客户端使用，且需在云厂商安全组中放行。"
              style="margin: 8px 0 16px;"></a-alert>
 </template>
 
