@@ -90,6 +90,7 @@ func (s *ServerService) getXrayOnlineStats() (int, int) {
 		onlineUsers = s.onlineTracker.Update(samples, time.Now(), 60*time.Second)
 	} else {
 		logger.Debug("get Xray user traffic for online stats failed:", err)
+		onlineUsers = s.onlineTracker.Update(nil, time.Now(), 60*time.Second)
 	}
 
 	var inbounds []model.Inbound
