@@ -201,6 +201,22 @@ func validateLibreswanConfig() error {
 	return nil
 }
 
+func libreswanRereadSecretsArgs() []string {
+	// Debian 12's Libreswan package exposes secret reload through "ipsec auto".
+	// The direct "ipsec rereadsecrets" wrapper is not present in that release.
+	return []string{"auto", "--rereadsecrets"}
+}
+
+func rereadLibreswanSecrets() error {
+	args := libreswanRereadSecretsArgs()
+	out, err := exec.Command("ipsec", args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("重新加载 Libreswan PSK 失败（ipsec %s）: %s: %w",
+			strings.Join(args, " "), strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
 func validatePPPOptions() error {
 	if _, err := exec.LookPath("pppd"); err != nil {
 		return errors.New("未检测到 pppd，请安装 Debian ppp 软件包")
