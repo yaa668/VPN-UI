@@ -648,8 +648,13 @@ func (m *Manager) SaveSettings(s Settings) error {
 	s.ServerID = strings.TrimSpace(s.ServerID)
 	s.ServerHost = strings.TrimSpace(s.ServerHost)
 	// For Android native IKEv2/IPSec PSK, the server address is the default
-	// remote identity. Keep an untouched legacy default aligned with it.
-	if (s.ServerID == "" || s.ServerID == "vpn-ui-server") && s.ServerHost != "" {
+	// remote identity. Keep an untouched legacy default (or a Remote ID that
+	// still matches the previous server address) aligned with a changed host.
+	storedHost, err := m.getSetting("vpn_server_host", "")
+	if err != nil {
+		return err
+	}
+	if (s.ServerID == "" || s.ServerID == "vpn-ui-server" || s.ServerID == strings.TrimSpace(storedHost)) && s.ServerHost != "" {
 		s.ServerID = s.ServerHost
 	}
 	if s.ServerID == "" || !identityPattern.MatchString(s.ServerID) {
