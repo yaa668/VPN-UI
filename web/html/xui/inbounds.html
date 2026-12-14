@@ -79,7 +79,7 @@
                             </template>
                             <template slot="traffic" slot-scope="text, dbInbound">
                                 <template v-if="dbInbound.isVPN">
-                                    <a-tag color="orange">VPN 流量采集待接入</a-tag>
+                                    <a-tag color="blue">[[ sizeFormat(dbInbound.up) ]] / [[ sizeFormat(dbInbound.down) ]]</a-tag>
                                 </template>
                                 <template v-else>
                                 <a-tag color="blue">[[ sizeFormat(dbInbound.up) ]] / [[ sizeFormat(dbInbound.down) ]]</a-tag>
@@ -351,6 +351,18 @@
         },
         mounted() {
             this.getDBInbounds();
+            // Refresh persisted traffic totals so VPN counters update without a manual reload.
+            this.trafficRefreshTimer = window.setInterval(() => {
+                if (!this.spinning) {
+                    this.getDBInbounds();
+                }
+            }, 10000);
+        },
+        beforeDestroy() {
+            if (this.trafficRefreshTimer) {
+                window.clearInterval(this.trafficRefreshTimer);
+                this.trafficRefreshTimer = null;
+            }
         },
         computed: {
             total() {
