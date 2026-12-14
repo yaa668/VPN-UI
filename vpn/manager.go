@@ -822,7 +822,14 @@ func (m *Manager) apply() error {
 		if writeErr != nil {
 			return writeErr
 		}
-		pppOptions := buildPPPOptions()
+		performance, performanceErr := loadL2TPPerformanceConfig()
+		if performanceErr != nil {
+			return fmt.Errorf("读取 L2TP 性能配置失败: %w", performanceErr)
+		}
+		pppOptions, optionsErr := buildPPPOptionsWithMTU(performance.MTU, performance.MRU)
+		if optionsErr != nil {
+			return optionsErr
+		}
 		pppChanged, writeErr := writeManagedFileIfChanged("/etc/ppp/options.xl2tpd", pppOptions, 0600)
 		if writeErr != nil {
 			return writeErr
