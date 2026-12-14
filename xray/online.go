@@ -183,6 +183,29 @@ func mergeClientIPMaps(target, source map[int]map[string]struct{}) {
 	}
 }
 
+func removeLocalInterfaceIPs(byPort map[int]map[string]struct{}) {
+	localIPs := make(map[string]struct{})
+	addresses, err := net.InterfaceAddrs()
+	if err == nil {
+		for _, address := range addresses {
+			ipText := strings.Split(address.String(), "/")[0]
+			if ip := net.ParseIP(ipText); ip != nil {
+				localIPs[ip.String()] = struct{}{}
+			}
+		}
+	}
+	for port, ips := range byPort {
+		for ip := range ips {
+			if _, isLocal := localIPs[ip]; isLocal {
+				delete(ips, ip)
+			}
+		}
+		if len(ips) == 0 {
+			delete(byPort, port)
+		}
+	}
+}
+
 // GetActiveClientIPs returns active remote IPs grouped by the Xray inbound
 // port. TCP is read from ss; UDP is read from conntrack when available.
 func GetActiveClientIPs(endpoints []InboundEndpoint) map[int]map[string]struct{} {
@@ -214,6 +237,7 @@ func GetActiveClientIPs(endpoints []InboundEndpoint) map[int]map[string]struct{}
 			break
 		}
 	}
+	removeLocalInterfaceIPs(result)
 	return result
 }
 
