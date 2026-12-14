@@ -68,6 +68,34 @@
                 <a-row>
                     <a-col :sm="24" :md="12">
                         <a-card hoverable>
+                            在线人数:
+                            <a-tag color="green">[[ status.onlineUsers ]]</a-tag>
+                            <a-tooltip>
+                                <template slot="title">
+                                    当前已连接的 L2TP / IKEv2 账号，按用户名去重统计
+                                </template>
+                                <a-icon type="question-circle" theme="filled"></a-icon>
+                            </a-tooltip>
+                        </a-card>
+                    </a-col>
+                    <a-col :sm="24" :md="12">
+                        <a-card hoverable>
+                            在线设备数量:
+                            <a-tag color="blue">[[ status.onlineDevices ]]</a-tag>
+                            <a-tooltip>
+                                <template slot="title">
+                                    当前 L2TP PPP 会话与 IKEv2 已建立连接的数量
+                                </template>
+                                <a-icon type="question-circle" theme="filled"></a-icon>
+                            </a-tooltip>
+                        </a-card>
+                    </a-col>
+                </a-row>
+            </transition>
+            <transition name="list" appear>
+                <a-row>
+                    <a-col :sm="24" :md="12">
+                        <a-card hoverable>
                             xray 状态:
                             <a-tag :color="status.xray.color">[[ status.xray.state ]]</a-tag>
                             <a-tooltip v-if="status.xray.state === State.Error">
@@ -224,6 +252,8 @@
             this.swap = new CurTotal(0, 0);
             this.tcpCount = 0;
             this.udpCount = 0;
+            this.onlineUsers = 0;
+            this.onlineDevices = 0;
             this.uptime = 0;
             this.xray = {state: State.Stop, errorMsg: "", version: "", color: ""};
 
@@ -239,6 +269,8 @@
             this.swap = new CurTotal(data.swap.current, data.swap.total);
             this.tcpCount = data.tcpCount;
             this.udpCount = data.udpCount;
+            this.onlineUsers = data.onlineUsers || 0;
+            this.onlineDevices = data.onlineDevices || 0;
             this.uptime = data.uptime;
             this.xray = data.xray;
             switch (this.xray.state) {
