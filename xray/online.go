@@ -130,7 +130,17 @@ func parseUDPConntrackClientIPs(output string, ports map[int]struct{}) map[int]m
 	result := make(map[int]map[string]struct{})
 	for _, line := range strings.Split(output, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 4 || !strings.HasPrefix(fields[2], "udp") {
+		if len(fields) < 4 {
+			continue
+		}
+		// /proc/net/nf_conntrack: "ipv4 2 udp 17 ..."
+		// conntrack CLI: "udp 17 <timeout> ..."
+		protocol := fields[0]
+		if protocol == "ipv4" || protocol == "ipv6" {
+			if len(fields) < 4 || !strings.HasPrefix(fields[2], "udp") {
+				continue
+			}
+		} else if !strings.HasPrefix(protocol, "udp") {
 			continue
 		}
 		var sourceIP string
