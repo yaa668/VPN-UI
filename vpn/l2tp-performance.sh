@@ -77,8 +77,22 @@ show_status() {
     echo "当前 PPP 配置文件不存在。"
   fi
   if command -v ip >/dev/null 2>&1; then
-    echo "PPP 网络接口："
-    ip -o link show 2>/dev/null | awk '$2 ~ /^ppp[0-9]+:/ {print "  " $0}' || true
+    echo "PPP 网络接口及收发统计："
+    ppp_ifaces="$(ip -o link show 2>/dev/null | awk -F': ' '$2 ~ /^ppp[0-9]+/ {print $2}')"
+    if [[ -n "$ppp_ifaces" ]]; then
+      while IFS= read -r iface; do
+        ip -s link show dev "$iface" 2>/dev/null || true
+      done <<< "$ppp_ifaces"
+    else
+      echo "  当前没有已建立的 PPP 接口。"
+    fi
+    echo "IPsec XFRM 状态计数："
+    ip -s xfrm state 2>/dev/null | awk '/^src |^proto |^mode |lifetime current:/ {print "  " $0}' | head -n 32 || true
+    wan_if="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+    if [[ -n "$wan_if" ]] && command -v ethtool >/dev/null 2>&1; then
+      echo "公网网卡 offload 状态（只检测，不修改）："
+      ethtool -k "$wan_if" 2>/dev/null | grep -E 'tcp-segmentation-offload|generic-segmentation-offload|generic-receive-offload|large-receive-offload' || true
+    fi
   fi
   if command -v iptables >/dev/null 2>&1; then
     echo "L2TP MSS 规则计数："
@@ -88,10 +102,20 @@ show_status() {
     echo "系统 TCP 重传 / UDP 接收缓冲统计（全机统计）："
     nstat -az 2>/dev/null | awk '/TcpRetransSegs|UdpRcvbufErrors/ {print "  " $0}' || true
   fi
+  if command -v sysctl >/dev/null 2>&1; then
+    for key in net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max; do
+      value="$(sysctl -n "$key" 2>/dev/null || true)"
+      [[ -n "$value" ]] && echo "  $key=$value"
+    done
+  fi
   if [[ -r /proc/cpuinfo ]] && grep -m1 '^flags' /proc/cpuinfo | grep -qw aes; then
     echo "CPU AES 指令集：可用（是否由内核 IPsec 路径使用仍需结合运行状态确认）。"
   else
     echo "CPU AES 指令集：未检测到或当前架构未以 x86 flags 暴露。"
+  fi
+  if [[ -r /proc/crypto ]]; then
+    echo "内核 AES 实现（仅列出可用实现，不代表当前连接实际选用）："
+    awk 'BEGIN { RS=""; FS="\\n" } /name *: (aes|gcm\\(aes\\))/ { for (i=1;i<=NF;i++) if ($i ~ /^(name|driver|priority|module) *:/) print "  " $i }' /proc/crypto | head -n 24 || true
   fi
 }
 
