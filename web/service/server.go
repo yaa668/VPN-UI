@@ -17,6 +17,8 @@ import (
 	"os"
 	"runtime"
 	"time"
+	"x-ui/database"
+	"x-ui/database/model"
 	"x-ui/logger"
 	"x-ui/util/sys"
 	"x-ui/xray"
@@ -72,7 +74,51 @@ type Release struct {
 }
 
 type ServerService struct {
-	xrayService XrayService
+	xrayService   XrayService
+	onlineTracker xray.OnlineUserTracker
+}
+
+func (s *ServerService) getXrayOnlineStats() (int, int) {
+	if !s.xrayService.IsXrayRunning() {
+		return 0, 0
+	}
+
+	var onlineUsers int
+	if samples, err := s.xrayService.GetXrayUserTraffic(); err == nil {
+		// Xray exposes cumulative traffic, not an online-session API. Treat
+		// accounts with traffic in the last 60 seconds as active.
+		onlineUsers = s.onlineTracker.Update(samples, time.Now(), 60*time.Second)
+	} else {
+		logger.Debug("get Xray user traffic for online stats failed:", err)
+	}
+
+	var inbounds []model.Inbound
+	if err := database.GetDB().Where("enable = ?", true).Find(&inbounds).Error; err != nil {
+		logger.Warning("get enabled Xray inbounds for online stats failed:", err)
+		return onlineUsers, 0
+	}
+
+	endpoints := make([]xray.InboundEndpoint, 0, len(inbounds))
+	for _, inbound := range inbounds {
+		if inbound.IsVPNProtocol() || inbound.Port < 1 || inbound.Port > 65535 {
+			continue
+		}
+		endpoints = append(endpoints, xray.InboundEndpoint{
+			Port: inbound.Port, Protocol: string(inbound.Protocol),
+		})
+	}
+
+	activeByPort := xray.GetActiveClientIPs(endpoints)
+	onlineDevices := xray.CountDistinctClientIPs(activeByPort)
+
+	// SOCKS, HTTP and Dokodemo-door do not expose per-account Xray email
+	// counters on the inbound side. For these protocols, unique active client
+	// IPs are the only server-side approximation available.
+	ipIdentifiedProtocols := map[string]bool{
+		"socks": true, "http": true, "dokodemo-door": true, "mtproto": true,
+	}
+	onlineUsers += xray.CountDistinctClientIPsForProtocols(endpoints, activeByPort, ipIdentifiedProtocols)
+	return onlineUsers, onlineDevices
 }
 
 func (s *ServerService) GetStatus(lastStatus *Status) *Status {
@@ -157,8 +203,9 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	}
 
 	vpnOnline := vpn.NewManager().GetOnlineStats()
-	status.OnlineUsers = vpnOnline.Users
-	status.OnlineDevices = vpnOnline.Devices
+	xrayOnlineUsers, xrayOnlineDevices := s.getXrayOnlineStats()
+	status.OnlineUsers = vpnOnline.Users + xrayOnlineUsers
+	status.OnlineDevices = vpnOnline.Devices + xrayOnlineDevices
 
 	if s.xrayService.IsXrayRunning() {
 		status.Xray.State = Running
