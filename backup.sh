@@ -6,7 +6,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$DEST" "$TMP/data"
-for p in /etc/x-ui /etc/ipsec.conf /etc/ipsec.secrets /etc/ipsec.d/vpn-ui.conf /etc/ipsec.d/vpn-ui.secrets /etc/xl2tpd /etc/ppp/chap-secrets /etc/ppp/options.xl2tpd /etc/sysctl.d/99-vpn-ui.conf /usr/local/x-ui/bin; do
+for p in /etc/x-ui /etc/ipsec.conf /etc/ipsec.secrets /etc/ipsec.d/vpn-ui.conf /etc/ipsec.d/vpn-ui.secrets /etc/xl2tpd /etc/ppp/chap-secrets /etc/ppp/options.xl2tpd /etc/sysctl.d/99-vpn-ui.conf /etc/x-ui/vpn-ui-l2tp-performance.env /usr/local/x-ui/bin; do
   [[ -e "$p" ]] || continue
   mkdir -p "$TMP/data$(dirname "$p")"
   cp -a "$p" "$TMP/data$(dirname "$p")/"
