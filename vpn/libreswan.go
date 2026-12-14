@@ -123,24 +123,34 @@ func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, str
 		}
 
 		ikev2Secrets := make(map[string]string)
-		now := time.Now().Unix() * 1000
-		for _, user := range users {
-			if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= now) || !user.IKEv2Enabled {
-				continue
+		if settings.IKEv2PSK != "" {
+			// Unified inbound mode uses one shared PSK. An empty client
+			// identifier deliberately matches any Android native client ID.
+			ikev2Secrets[strings.TrimSpace(settings.IKEv2Identifier)] = settings.IKEv2PSK
+		} else {
+			// Keep the legacy per-user IKEv2 profiles working until they are
+			// migrated to the unified inbound editor.
+			now := time.Now().Unix() * 1000
+			for _, user := range users {
+				if !user.Enabled || (user.ExpiryTime > 0 && user.ExpiryTime <= now) || !user.IKEv2Enabled {
+					continue
+				}
+				psk, err := DecryptSecret(user.PSKCipher)
+				if err != nil {
+					return "", "", fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, err)
+				}
+				if psk != "" {
+					ikev2Secrets[user.Username+"@"+serverID] = psk
+				}
 			}
-			psk, err := DecryptSecret(user.PSKCipher)
-			if err != nil {
-				return "", "", fmt.Errorf("解密用户 %s 的 IKEv2 PSK 失败: %w", user.Username, err)
-			}
-			if psk != "" {
-				ikev2Secrets[user.Username+"@"+serverID] = psk
-			}
-		}
-		if settings.IKEv2Username != "" && settings.IKEv2PSK != "" {
-			ikev2Secrets[settings.IKEv2Username+"@"+serverID] = settings.IKEv2PSK
 		}
 		if len(ikev2Secrets) == 0 {
-			return "", "", errors.New("IKEv2 已启用，但没有可用的用户名和 PSK")
+			return "", "", errors.New("IKEv2 已启用，但没有可用的 PSK")
+		}
+
+		rightID := "%any"
+		if settings.IKEv2PSK != "" && strings.TrimSpace(settings.IKEv2Identifier) != "" {
+			rightID = libreswanID(settings.IKEv2Identifier)
 		}
 
 		conf.WriteString("\nconn vpn-ui-ikev2-psk\n")
@@ -148,7 +158,7 @@ func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, str
 		conf.WriteString("    leftid=" + libreswanID(serverID) + "\n")
 		conf.WriteString("    leftsubnet=0.0.0.0/0\n")
 		conf.WriteString("    right=%any\n")
-		conf.WriteString("    rightid=%any\n")
+		conf.WriteString("    rightid=" + rightID + "\n")
 		conf.WriteString("    rightaddresspool=" + ikev2IPRange + "\n")
 		conf.WriteString("    modecfgdns=1.1.1.1,8.8.8.8\n")
 		conf.WriteString("    narrowing=yes\n")
@@ -160,23 +170,42 @@ func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, str
 		conf.WriteString("    authby=secret\n")
 		conf.WriteString("    rekey=no\n")
 		conf.WriteString("    pfs=yes\n")
-		conf.WriteString("    ike=aes256-sha2;modp2048,aes128-sha2;modp2048\n")
-		conf.WriteString("    phase2alg=aes256-sha2,aes128-sha2\n")
+		// Offer both modern AES-GCM and CBC/SHA2 suites for native Android
+		// IKEv2/IPSec PSK clients with differing proposal capabilities.
+		conf.WriteString("    ike=aes_gcm-sha2_256;modp2048,aes256-sha2;modp2048,aes128-sha2;modp2048\n")
+		conf.WriteString("    phase2alg=aes_gcm-null,aes256-sha2,aes128-sha2\n")
 		conf.WriteString("    fragmentation=yes\n")
 		conf.WriteString("    encapsulation=yes\n")
 		conf.WriteString("    mobike=yes\n")
 
-		names := make([]string, 0, len(ikev2Secrets))
-		for username := range ikev2Secrets {
-			names = append(names, username)
+		clientIDs := make([]string, 0, len(ikev2Secrets))
+		for clientID := range ikev2Secrets {
+			clientIDs = append(clientIDs, clientID)
 		}
-		sort.Strings(names)
-		for _, username := range names {
+		sort.Strings(clientIDs)
+		for _, clientID := range clientIDs {
+			secretClientID := "%any"
+			if clientID != "" {
+				secretClientID = libreswanID(clientID)
+			}
 			secrets.WriteString(fmt.Sprintf("%s %s : PSK %q\n",
-				libreswanID(serverID), libreswanID(username), ikev2Secrets[username]))
+				libreswanID(serverID), secretClientID, ikev2Secrets[clientID]))
+		}
+
+		// UDP 500/4500 remain the native standard listeners. A non-500
+		// inbound port adds a separate Libreswan IKE listener for clients
+		// that explicitly support a custom remote UDP port.
+		if settings.IKEv2CustomPort > 0 {
+			if err := ValidateIKEv2InboundPort(settings.IKEv2CustomPort); err != nil {
+				return "", "", err
+			}
+			if settings.IKEv2CustomPort != 500 {
+				conf.WriteString("\nconn vpn-ui-ikev2-psk-custom\n")
+				conf.WriteString(fmt.Sprintf("    leftikeport=%d\n", settings.IKEv2CustomPort))
+				conf.WriteString("    also=vpn-ui-ikev2-psk\n")
+			}
 		}
 	}
-
 	return conf.String(), secrets.String(), nil
 }
 
