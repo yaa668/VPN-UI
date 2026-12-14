@@ -338,3 +338,46 @@ func TestBuildCHAPSecretsQuotesWhitespaceAndPunctuation(t *testing.T) {
 		t.Fatalf("CHAP secrets missing quoted printable credentials: %s", got)
 	}
 }
+
+
+func TestValidateIKEv2UsernameRequiresValueWithoutLengthLimit(t *testing.T) {
+	accepted := []string{
+		"a",
+		"ab",
+		"user_1.test-name",
+		strings.Repeat("u", 512),
+	}
+	for _, value := range accepted {
+		if err := validateIKEv2Username(value); err != nil {
+			t.Errorf("validateIKEv2Username(%q) unexpectedly failed: %v", value, err)
+		}
+	}
+
+	rejected := []string{"", "   ", "user name", "bad\\nuser", "用户名"}
+	for _, value := range rejected {
+		if err := validateIKEv2Username(value); err == nil {
+			t.Errorf("validateIKEv2Username(%q) unexpectedly succeeded", value)
+		}
+	}
+}
+
+func TestValidateIKEv2PSKRequiresValueWithoutLengthLimit(t *testing.T) {
+	accepted := []string{
+		"a",
+		"1",
+		"!@#",
+		strings.Repeat("p", 512),
+	}
+	for _, value := range accepted {
+		if err := validateIKEv2PSK(value); err != nil {
+			t.Errorf("validateIKEv2PSK(%q) unexpectedly failed: %v", value, err)
+		}
+	}
+
+	rejected := []string{"", " ", "psk with spaces", "bad\\npsk", "密码"}
+	for _, value := range rejected {
+		if err := validateIKEv2PSK(value); err == nil {
+			t.Errorf("validateIKEv2PSK(%q) unexpectedly succeeded", value)
+		}
+	}
+}
