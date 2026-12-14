@@ -74,6 +74,12 @@ type L2TPInboundView struct {
 }
 
 type ServiceStatus struct {
+	L2TPEnabled       bool     `json:"l2tpEnabled"`
+	IKEv2Enabled      bool     `json:"ikev2Enabled"`
+	IPsecRequired     bool     `json:"ipsecRequired"`
+	XL2TPDRequired    bool     `json:"xl2tpdRequired"`
+	L2TPNATRequired   bool     `json:"l2tpNatRequired"`
+	IKEv2NATRequired  bool     `json:"ikev2NatRequired"`
 	IPsecActive       bool     `json:"ipsecActive"`
 	XL2TPDActive      bool     `json:"xl2tpdActive"`
 	IPsecUnit         string   `json:"ipsecUnit"`
@@ -85,6 +91,8 @@ type ServiceStatus struct {
 	L2TPNATReady      bool     `json:"l2tpNatReady"`
 	IKEv2NATReady     bool     `json:"ikev2NatReady"`
 	ForwardRulesReady bool     `json:"forwardRulesReady"`
+	ConfigError       string   `json:"configError"`
+	LastApplyError    string   `json:"lastApplyError"`
 	LastCheck         int64    `json:"lastCheck"`
 }
 
@@ -497,14 +505,17 @@ func (m *Manager) GetSettings() (Settings, error) {
 	if err != nil {
 		return s, err
 	}
-	if inboundMode == "true" {
+	// Existing VPN inbounds may predate vpn_inbound_mode. Treat any record in
+	// the unified inbound table as authoritative so an upgrade cannot silently
+	// fall back to the legacy VPN user table and leave listeners/NAT disabled.
+	var inbounds []model.Inbound
+	if err = database.GetDB().Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
+		return s, err
+	}
+	if inboundMode == "true" || len(inbounds) > 0 {
 		s.L2TPEnabled = false
 		s.IKEv2Enabled = false
 		s.L2TPIPsecEnabled = false
-		var inbounds []model.Inbound
-		if err = database.GetDB().Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
-			return s, err
-		}
 		now := time.Now().Unix() * 1000
 		for _, inbound := range inbounds {
 			if !inbound.Enable || (inbound.ExpiryTime > 0 && inbound.ExpiryTime <= now) || (inbound.Total > 0 && inbound.Up+inbound.Down >= inbound.Total) {
@@ -614,6 +625,20 @@ func (m *Manager) Status() ServiceStatus {
 		IPForwardEnabled: ipForwardEnabled(),
 		WANInterface:     detectWANInterface(),
 	}
+	settings, settingsErr := m.GetSettings()
+	if settingsErr != nil {
+		status.ConfigError = settingsErr.Error()
+	} else {
+		status.L2TPEnabled = settings.L2TPEnabled
+		status.IKEv2Enabled = settings.IKEv2Enabled
+		status.XL2TPDRequired = settings.L2TPEnabled
+		status.L2TPNATRequired = settings.L2TPEnabled
+		status.IKEv2NATRequired = settings.IKEv2Enabled
+		status.IPsecRequired = settings.IKEv2Enabled || (settings.L2TPEnabled && settings.L2TPIPsecEnabled)
+	}
+	if lastApplyError, err := m.getSetting("vpn_last_apply_error", ""); err == nil {
+		status.LastApplyError = lastApplyError
+	}
 	if libreswanInstalled() {
 		status.IPsecBackend = "Libreswan"
 	} else {
@@ -640,6 +665,15 @@ func serviceActive(units ...string) (bool, string) {
 }
 
 func (m *Manager) Apply() error {
+	if err := m.apply(); err != nil {
+		_ = m.setSetting("vpn_last_apply_error", err.Error())
+		return err
+	}
+	_ = m.setSetting("vpn_last_apply_error", "")
+	return nil
+}
+
+func (m *Manager) apply() error {
 	if os.Geteuid() != 0 {
 		return errors.New("应用 VPN 配置需要 root 权限")
 	}
