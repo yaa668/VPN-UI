@@ -115,9 +115,485 @@ type Manager struct{}
 
 func NewManager() *Manager { return &Manager{} }
 
-var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,64}$`)
-var secretPattern = regexp.MustCompile(`^[A-Za-z0-9!@#$%^&*()_+=.,:-]{8,128}$`)
-var identityPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{1,127}$`)
+var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,64}package vpn
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"x-ui/database"
+	"x-ui/database/model"
+)
+
+type UserInput struct {
+	ID           uint   `json:"id" form:"id"`
+	Username     string `json:"username" form:"username"`
+	Password     string `json:"password" form:"password"`
+	PSK          string `json:"psk" form:"psk"`
+	Enabled      bool   `json:"enabled" form:"enabled"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	ExpiryTime   int64  `json:"expiryTime" form:"expiryTime"`
+	TotalBytes   int64  `json:"totalBytes" form:"totalBytes"`
+}
+
+type UserView struct {
+	ID             uint      `json:"id" form:"id"`
+	Username       string    `json:"username" form:"username"`
+	Enabled        bool      `json:"enabled" form:"enabled"`
+	L2TPEnabled    bool      `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled   bool      `json:"ikev2Enabled" form:"ikev2Enabled"`
+	HasPassword    bool      `json:"hasPassword"`
+	HasPSK         bool      `json:"hasPsk"`
+	ExpiryTime     int64     `json:"expiryTime" form:"expiryTime"`
+	TotalBytes     int64     `json:"totalBytes" form:"totalBytes"`
+	UploadBytes    int64     `json:"uploadBytes"`
+	DownloadBytes  int64     `json:"downloadBytes"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type Settings struct {
+	L2TPEnabled       bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled      bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort          int    `json:"l2tpPort" form:"l2tpPort"`
+	L2TPPSK           string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID          string `json:"serverId" form:"serverId"`
+	ServerHost        string `json:"serverHost" form:"serverHost"`
+	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
+	L2TPUsername      string `json:"-" form:"-"`
+	L2TPPassword      string `json:"-" form:"-"`
+	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2PSK          string `json:"-" form:"-"`
+}
+
+type L2TPInboundInput struct {
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSK          string `json:"psk"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type L2TPInboundView struct {
+	Username     string `json:"username"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type ServiceStatus struct {
+	L2TPEnabled       bool     `json:"l2tpEnabled"`
+	IKEv2Enabled      bool     `json:"ikev2Enabled"`
+	IPsecRequired     bool     `json:"ipsecRequired"`
+	XL2TPDRequired    bool     `json:"xl2tpdRequired"`
+	L2TPNATRequired   bool     `json:"l2tpNatRequired"`
+	IKEv2NATRequired  bool     `json:"ikev2NatRequired"`
+	IPsecActive       bool     `json:"ipsecActive"`
+	XL2TPDActive      bool     `json:"xl2tpdActive"`
+	IPsecUnit         string   `json:"ipsecUnit"`
+	IPsecBackend      string   `json:"ipsecBackend"`
+	WANInterface      string   `json:"wanInterface"`
+	PPPInterfaces     []string `json:"pppInterfaces"`
+	PPPDeviceReady    bool     `json:"pppDeviceReady"`
+	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
+	L2TPNATReady      bool     `json:"l2tpNatReady"`
+	IKEv2NATReady     bool     `json:"ikev2NatReady"`
+	ForwardRulesReady bool     `json:"forwardRulesReady"`
+	ConfigError       string   `json:"configError"`
+	LastApplyError    string   `json:"lastApplyError"`
+	LastCheck         int64    `json:"lastCheck"`
+}
+
+type Credentials struct {
+	ID uint `json:"id"`
+	Username string `json:"username"`
+	Enabled bool `json:"enabled"`
+	L2TPEnabled bool `json:"l2tpEnabled"`
+	IKEv2Enabled bool `json:"ikev2Enabled"`
+	ServerHost string `json:"serverHost"`
+	ServerID string `json:"serverId"`
+	LocalID string `json:"localId"`
+	L2TPPort int `json:"l2tpPort"`
+	L2TPPassword string `json:"l2tpPassword"`
+	L2TPPSK string `json:"l2tpPsk"`
+	IKEv2PSK string `json:"ikev2Psk"`
+	ExpiryTime int64 `json:"expiryTime"`
+}
+type Manager struct{}
+
+func NewManager() *Manager { return &Manager{} }
+
+)
+var secretPattern = regexp.MustCompile(`^[A-Za-z0-9!@#$%^&*()_+=.,:-]{8,128}package vpn
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"x-ui/database"
+	"x-ui/database/model"
+)
+
+type UserInput struct {
+	ID           uint   `json:"id" form:"id"`
+	Username     string `json:"username" form:"username"`
+	Password     string `json:"password" form:"password"`
+	PSK          string `json:"psk" form:"psk"`
+	Enabled      bool   `json:"enabled" form:"enabled"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	ExpiryTime   int64  `json:"expiryTime" form:"expiryTime"`
+	TotalBytes   int64  `json:"totalBytes" form:"totalBytes"`
+}
+
+type UserView struct {
+	ID             uint      `json:"id" form:"id"`
+	Username       string    `json:"username" form:"username"`
+	Enabled        bool      `json:"enabled" form:"enabled"`
+	L2TPEnabled    bool      `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled   bool      `json:"ikev2Enabled" form:"ikev2Enabled"`
+	HasPassword    bool      `json:"hasPassword"`
+	HasPSK         bool      `json:"hasPsk"`
+	ExpiryTime     int64     `json:"expiryTime" form:"expiryTime"`
+	TotalBytes     int64     `json:"totalBytes" form:"totalBytes"`
+	UploadBytes    int64     `json:"uploadBytes"`
+	DownloadBytes  int64     `json:"downloadBytes"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type Settings struct {
+	L2TPEnabled       bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled      bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort          int    `json:"l2tpPort" form:"l2tpPort"`
+	L2TPPSK           string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID          string `json:"serverId" form:"serverId"`
+	ServerHost        string `json:"serverHost" form:"serverHost"`
+	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
+	L2TPUsername      string `json:"-" form:"-"`
+	L2TPPassword      string `json:"-" form:"-"`
+	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2PSK          string `json:"-" form:"-"`
+}
+
+type L2TPInboundInput struct {
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSK          string `json:"psk"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type L2TPInboundView struct {
+	Username     string `json:"username"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type ServiceStatus struct {
+	L2TPEnabled       bool     `json:"l2tpEnabled"`
+	IKEv2Enabled      bool     `json:"ikev2Enabled"`
+	IPsecRequired     bool     `json:"ipsecRequired"`
+	XL2TPDRequired    bool     `json:"xl2tpdRequired"`
+	L2TPNATRequired   bool     `json:"l2tpNatRequired"`
+	IKEv2NATRequired  bool     `json:"ikev2NatRequired"`
+	IPsecActive       bool     `json:"ipsecActive"`
+	XL2TPDActive      bool     `json:"xl2tpdActive"`
+	IPsecUnit         string   `json:"ipsecUnit"`
+	IPsecBackend      string   `json:"ipsecBackend"`
+	WANInterface      string   `json:"wanInterface"`
+	PPPInterfaces     []string `json:"pppInterfaces"`
+	PPPDeviceReady    bool     `json:"pppDeviceReady"`
+	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
+	L2TPNATReady      bool     `json:"l2tpNatReady"`
+	IKEv2NATReady     bool     `json:"ikev2NatReady"`
+	ForwardRulesReady bool     `json:"forwardRulesReady"`
+	ConfigError       string   `json:"configError"`
+	LastApplyError    string   `json:"lastApplyError"`
+	LastCheck         int64    `json:"lastCheck"`
+}
+
+type Credentials struct {
+	ID uint `json:"id"`
+	Username string `json:"username"`
+	Enabled bool `json:"enabled"`
+	L2TPEnabled bool `json:"l2tpEnabled"`
+	IKEv2Enabled bool `json:"ikev2Enabled"`
+	ServerHost string `json:"serverHost"`
+	ServerID string `json:"serverId"`
+	LocalID string `json:"localId"`
+	L2TPPort int `json:"l2tpPort"`
+	L2TPPassword string `json:"l2tpPassword"`
+	L2TPPSK string `json:"l2tpPsk"`
+	IKEv2PSK string `json:"ikev2Psk"`
+	ExpiryTime int64 `json:"expiryTime"`
+}
+type Manager struct{}
+
+func NewManager() *Manager { return &Manager{} }
+
+)
+var l2tpIPsecPSKPattern = regexp.MustCompile(`^[A-Za-z0-9!@#$%^&*()_+=.,:-]{16,128}package vpn
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"x-ui/database"
+	"x-ui/database/model"
+)
+
+type UserInput struct {
+	ID           uint   `json:"id" form:"id"`
+	Username     string `json:"username" form:"username"`
+	Password     string `json:"password" form:"password"`
+	PSK          string `json:"psk" form:"psk"`
+	Enabled      bool   `json:"enabled" form:"enabled"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	ExpiryTime   int64  `json:"expiryTime" form:"expiryTime"`
+	TotalBytes   int64  `json:"totalBytes" form:"totalBytes"`
+}
+
+type UserView struct {
+	ID             uint      `json:"id" form:"id"`
+	Username       string    `json:"username" form:"username"`
+	Enabled        bool      `json:"enabled" form:"enabled"`
+	L2TPEnabled    bool      `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled   bool      `json:"ikev2Enabled" form:"ikev2Enabled"`
+	HasPassword    bool      `json:"hasPassword"`
+	HasPSK         bool      `json:"hasPsk"`
+	ExpiryTime     int64     `json:"expiryTime" form:"expiryTime"`
+	TotalBytes     int64     `json:"totalBytes" form:"totalBytes"`
+	UploadBytes    int64     `json:"uploadBytes"`
+	DownloadBytes  int64     `json:"downloadBytes"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type Settings struct {
+	L2TPEnabled       bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled      bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort          int    `json:"l2tpPort" form:"l2tpPort"`
+	L2TPPSK           string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID          string `json:"serverId" form:"serverId"`
+	ServerHost        string `json:"serverHost" form:"serverHost"`
+	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
+	L2TPUsername      string `json:"-" form:"-"`
+	L2TPPassword      string `json:"-" form:"-"`
+	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2PSK          string `json:"-" form:"-"`
+}
+
+type L2TPInboundInput struct {
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSK          string `json:"psk"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type L2TPInboundView struct {
+	Username     string `json:"username"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type ServiceStatus struct {
+	L2TPEnabled       bool     `json:"l2tpEnabled"`
+	IKEv2Enabled      bool     `json:"ikev2Enabled"`
+	IPsecRequired     bool     `json:"ipsecRequired"`
+	XL2TPDRequired    bool     `json:"xl2tpdRequired"`
+	L2TPNATRequired   bool     `json:"l2tpNatRequired"`
+	IKEv2NATRequired  bool     `json:"ikev2NatRequired"`
+	IPsecActive       bool     `json:"ipsecActive"`
+	XL2TPDActive      bool     `json:"xl2tpdActive"`
+	IPsecUnit         string   `json:"ipsecUnit"`
+	IPsecBackend      string   `json:"ipsecBackend"`
+	WANInterface      string   `json:"wanInterface"`
+	PPPInterfaces     []string `json:"pppInterfaces"`
+	PPPDeviceReady    bool     `json:"pppDeviceReady"`
+	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
+	L2TPNATReady      bool     `json:"l2tpNatReady"`
+	IKEv2NATReady     bool     `json:"ikev2NatReady"`
+	ForwardRulesReady bool     `json:"forwardRulesReady"`
+	ConfigError       string   `json:"configError"`
+	LastApplyError    string   `json:"lastApplyError"`
+	LastCheck         int64    `json:"lastCheck"`
+}
+
+type Credentials struct {
+	ID uint `json:"id"`
+	Username string `json:"username"`
+	Enabled bool `json:"enabled"`
+	L2TPEnabled bool `json:"l2tpEnabled"`
+	IKEv2Enabled bool `json:"ikev2Enabled"`
+	ServerHost string `json:"serverHost"`
+	ServerID string `json:"serverId"`
+	LocalID string `json:"localId"`
+	L2TPPort int `json:"l2tpPort"`
+	L2TPPassword string `json:"l2tpPassword"`
+	L2TPPSK string `json:"l2tpPsk"`
+	IKEv2PSK string `json:"ikev2Psk"`
+	ExpiryTime int64 `json:"expiryTime"`
+}
+type Manager struct{}
+
+func NewManager() *Manager { return &Manager{} }
+
+)
+var identityPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{1,127}package vpn
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"x-ui/database"
+	"x-ui/database/model"
+)
+
+type UserInput struct {
+	ID           uint   `json:"id" form:"id"`
+	Username     string `json:"username" form:"username"`
+	Password     string `json:"password" form:"password"`
+	PSK          string `json:"psk" form:"psk"`
+	Enabled      bool   `json:"enabled" form:"enabled"`
+	L2TPEnabled  bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	ExpiryTime   int64  `json:"expiryTime" form:"expiryTime"`
+	TotalBytes   int64  `json:"totalBytes" form:"totalBytes"`
+}
+
+type UserView struct {
+	ID             uint      `json:"id" form:"id"`
+	Username       string    `json:"username" form:"username"`
+	Enabled        bool      `json:"enabled" form:"enabled"`
+	L2TPEnabled    bool      `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled   bool      `json:"ikev2Enabled" form:"ikev2Enabled"`
+	HasPassword    bool      `json:"hasPassword"`
+	HasPSK         bool      `json:"hasPsk"`
+	ExpiryTime     int64     `json:"expiryTime" form:"expiryTime"`
+	TotalBytes     int64     `json:"totalBytes" form:"totalBytes"`
+	UploadBytes    int64     `json:"uploadBytes"`
+	DownloadBytes  int64     `json:"downloadBytes"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type Settings struct {
+	L2TPEnabled       bool   `json:"l2tpEnabled" form:"l2tpEnabled"`
+	IKEv2Enabled      bool   `json:"ikev2Enabled" form:"ikev2Enabled"`
+	L2TPPort          int    `json:"l2tpPort" form:"l2tpPort"`
+	L2TPPSK           string `json:"l2tpPsk" form:"l2tpPsk"`
+	ServerID          string `json:"serverId" form:"serverId"`
+	ServerHost        string `json:"serverHost" form:"serverHost"`
+	L2TPIPsecEnabled  bool   `json:"-" form:"-"`
+	L2TPUsername      string `json:"-" form:"-"`
+	L2TPPassword      string `json:"-" form:"-"`
+	IKEv2Username     string `json:"-" form:"-"`
+	IKEv2PSK          string `json:"-" form:"-"`
+}
+
+type L2TPInboundInput struct {
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSK          string `json:"psk"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type L2TPInboundView struct {
+	Username     string `json:"username"`
+	PasswordSet  bool   `json:"passwordSet"`
+	IPsecEnabled bool   `json:"ipsecEnabled"`
+	PSKSet       bool   `json:"pskSet"`
+}
+
+type ServiceStatus struct {
+	L2TPEnabled       bool     `json:"l2tpEnabled"`
+	IKEv2Enabled      bool     `json:"ikev2Enabled"`
+	IPsecRequired     bool     `json:"ipsecRequired"`
+	XL2TPDRequired    bool     `json:"xl2tpdRequired"`
+	L2TPNATRequired   bool     `json:"l2tpNatRequired"`
+	IKEv2NATRequired  bool     `json:"ikev2NatRequired"`
+	IPsecActive       bool     `json:"ipsecActive"`
+	XL2TPDActive      bool     `json:"xl2tpdActive"`
+	IPsecUnit         string   `json:"ipsecUnit"`
+	IPsecBackend      string   `json:"ipsecBackend"`
+	WANInterface      string   `json:"wanInterface"`
+	PPPInterfaces     []string `json:"pppInterfaces"`
+	PPPDeviceReady    bool     `json:"pppDeviceReady"`
+	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
+	L2TPNATReady      bool     `json:"l2tpNatReady"`
+	IKEv2NATReady     bool     `json:"ikev2NatReady"`
+	ForwardRulesReady bool     `json:"forwardRulesReady"`
+	ConfigError       string   `json:"configError"`
+	LastApplyError    string   `json:"lastApplyError"`
+	LastCheck         int64    `json:"lastCheck"`
+}
+
+type Credentials struct {
+	ID uint `json:"id"`
+	Username string `json:"username"`
+	Enabled bool `json:"enabled"`
+	L2TPEnabled bool `json:"l2tpEnabled"`
+	IKEv2Enabled bool `json:"ikev2Enabled"`
+	ServerHost string `json:"serverHost"`
+	ServerID string `json:"serverId"`
+	LocalID string `json:"localId"`
+	L2TPPort int `json:"l2tpPort"`
+	L2TPPassword string `json:"l2tpPassword"`
+	L2TPPSK string `json:"l2tpPsk"`
+	IKEv2PSK string `json:"ikev2Psk"`
+	ExpiryTime int64 `json:"expiryTime"`
+}
+type Manager struct{}
+
+func NewManager() *Manager { return &Manager{} }
+
+)
+
+func validateL2TPIPsecPSK(value string) error {
+	if !l2tpIPsecPSKPattern.MatchString(value) {
+		return errors.New("L2TP/IPsec 共享密钥需为 16-128 位 ASCII 字符且不能包含空格，建议使用至少 20 位随机密钥")
+	}
+	return nil
+}
 
 
 // GetL2TPInboundCredentials returns only non-secret metadata for the inbound editor.
@@ -170,12 +646,18 @@ func (m *Manager) ValidateL2TPInboundCredentials(inboundID int, input L2TPInboun
 		return errors.New("请填写 L2TP 密码")
 	}
 	if input.IPsecEnabled {
-		if input.PSK != "" {
-			if !secretPattern.MatchString(input.PSK) {
-				return errors.New("IPsec 共享密钥需为 8-128 位，不支持空格")
+		psk := input.PSK
+		if psk == "" {
+			if database.IsNotFound(err) || existing.PSKCipher == "" {
+				return errors.New("启用 IPsec 加密时必须填写共享密钥")
 			}
-		} else if database.IsNotFound(err) || existing.PSKCipher == "" {
-			return errors.New("启用 IPsec 加密时必须填写共享密钥")
+			psk, err = DecryptSecret(existing.PSKCipher)
+			if err != nil {
+				return fmt.Errorf("读取已保存的 L2TP IPsec 共享密钥失败: %w", err)
+			}
+		}
+		if err := validateL2TPIPsecPSK(psk); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -587,7 +1069,9 @@ func (m *Manager) SaveSettings(s Settings) error {
 		return errors.New("服务器地址只能填写域名或 IP，不要包含协议头和路径")
 	}
 	if s.L2TPPSK != "" {
-		if !secretPattern.MatchString(s.L2TPPSK) { return errors.New("L2TP PSK 需为 8-128 位，不支持空格") }
+		if err := validateL2TPIPsecPSK(s.L2TPPSK); err != nil {
+			return err
+		}
 		enc, err := EncryptSecret(s.L2TPPSK)
 		if err != nil { return err }
 		if err = m.setSetting("l2tp_psk_cipher", enc); err != nil { return err }
