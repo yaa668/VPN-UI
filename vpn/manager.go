@@ -536,6 +536,15 @@ func (m *Manager) GetSettings() (Settings, error) {
 	if err != nil { return s, err }
 	host, err := m.getSetting("vpn_server_host", "")
 	if err != nil { return s, err }
+	// Android's native IKEv2/IPSec PSK profile has no separate Remote ID
+	// field; by default it identifies the server by the configured address.
+	// Migrate the untouched panel default to that address for compatibility.
+	if (strings.TrimSpace(serverID) == "" || strings.TrimSpace(serverID) == "vpn-ui-server") && strings.TrimSpace(host) != "" {
+		serverID = strings.TrimSpace(host)
+		if err := m.setSetting("ikev2_server_id", serverID); err != nil {
+			return s, err
+		}
+	}
 	pskCipher, err := m.getSetting("l2tp_psk_cipher", "")
 	if err != nil { return s, err }
 	if pskCipher == "" {
@@ -638,6 +647,11 @@ func (m *Manager) IsInboundManagementEnabled() bool {
 func (m *Manager) SaveSettings(s Settings) error {
 	s.ServerID = strings.TrimSpace(s.ServerID)
 	s.ServerHost = strings.TrimSpace(s.ServerHost)
+	// For Android native IKEv2/IPSec PSK, the server address is the default
+	// remote identity. Keep an untouched legacy default aligned with it.
+	if (s.ServerID == "" || s.ServerID == "vpn-ui-server") && s.ServerHost != "" {
+		s.ServerID = s.ServerHost
+	}
 	if s.ServerID == "" || !identityPattern.MatchString(s.ServerID) {
 		return errors.New("IKEv2 服务器标识格式不正确")
 	}
