@@ -19,16 +19,35 @@ PPTP and OpenVPN are deliberately not included.
 
 ## Installation
 
-Upload the complete repository source directory to an Ubuntu/Debian server, then run as root:
+### One-line install (recommended)
+
+Run as root on Debian 12 / Ubuntu:
 
 ```bash
-cd /root/VPN-UI
-bash install.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/yaa668/VPN-UI/main/quick-install.sh)
 ```
 
-The first-run installer asks for the panel port, URL base path, administrator username and password. It builds the panel from source, fetches the architecture-matched Xray runtime assets from the pinned upstream x-ui 0.3.2 release, installs VPN dependencies and configures systemd.
+The bootstrap installer downloads the complete `VPN-UI Latest` package from GitHub Releases, verifies its SHA256 checksum, detects AMD64 / ARM64, and runs the matching prebuilt installer. No manual upload, extraction, or server-side Go compilation is required.
 
-See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions. See [docs/L2TP_REBUILD.md](docs/L2TP_REBUILD.md) for the new L2TP backend architecture.
+On first installation, follow the prompts to set the panel port, URL base path, administrator username, and password.
+
+### One-line upgrade
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/yaa668/VPN-UI/main/quick-install.sh) --upgrade
+```
+
+Upgrade uses the existing installer, backs up the current database, and preserves the existing panel settings unless explicit replacement options are supplied.
+
+Optional first-install arguments can be passed through:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/yaa668/VPN-UI/main/quick-install.sh) --port 2053 --base-path /vpnui/ --username vpnadmin
+```
+
+For a manual source installation, upload the complete repository source directory to an Ubuntu/Debian server and run `bash install.sh` as root.
+
+See [docs/INSTALL.md](docs/INSTALL.md) for non-interactive install, upgrade, backup and uninstall instructions. See [docs/L2TP_REBUILD.md](docs/L2TP_REBUILD.md) for the L2TP backend architecture.
 
 ## Unified inbound management
 
