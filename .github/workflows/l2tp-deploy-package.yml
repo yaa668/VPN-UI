@@ -115,13 +115,13 @@ jobs:
       - name: Publish private deployment candidate
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: l2tp-performance-rc-${{ github.sha }}
-          name: VPN-UI online statistics deployment candidate (${{ github.sha }})
+          tag_name: all-protocol-online-stats-rc-${{ github.sha }}
+          name: VPN-UI all-protocol online statistics candidate (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           body: |
             Online statistics candidate built from `feature/all-protocol-online-stats-20261214`.
 
-            Automated source tests and AMD64/ARM64 packaging completed. This is a release candidate, not a production certification: complete the Debian 12 PPP, IPsec handshake, DNS, NAT and real-client Internet tests before production use.
+            Automated Go tests and AMD64/ARM64 packaging completed. This is a release candidate, not a production certification. Verify online user and device counts with real VMess, VLESS, Trojan, Shadowsocks, SOCKS, HTTP and Dokodemo-door clients. Device counts are IP-based estimates; see docs/ONLINE_STATS.md for NAT and reverse-proxy limitations.
           draft: false
           prerelease: true
           make_latest: false
