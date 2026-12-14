@@ -72,7 +72,7 @@
         </a-form-item>
         <a-form-item v-if="inbound.settings.ipsecEnabled" label="IPsec 共享密钥">
             <a-input-password v-model="inbound.settings.psk"
-                              :placeholder="inbound.settings.pskSet ? '留空保持原共享密钥' : '请输入至少 16 位共享密钥（建议 20 位以上）'"
+                              :placeholder="inbound.settings.pskSet ? '已保存；如提示长度不足，请重新填写至少 16 位' : '请输入至少 16 位共享密钥（建议 20 位以上）'"
                               style="width: 220px;"></a-input-password>
         </a-form-item>
     </a-form>
