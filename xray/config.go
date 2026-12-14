@@ -72,11 +72,17 @@ func (c *Config) EnableUserTrafficStats() error {
 			return err
 		}
 	}
+	if policy == nil {
+		policy = make(map[string]json.RawMessage)
+	}
 	levels := make(map[string]json.RawMessage)
 	if raw := policy["levels"]; len(raw) > 0 {
 		if err := json.Unmarshal(raw, &levels); err != nil {
 			return err
 		}
+	}
+	if levels == nil {
+		levels = make(map[string]json.RawMessage)
 	}
 	// Existing inbound clients may use non-zero levels in custom templates.
 	// Enable the same counters on every configured level without discarding
@@ -85,6 +91,9 @@ func (c *Config) EnableUserTrafficStats() error {
 		level := make(map[string]interface{})
 		if err := json.Unmarshal(raw, &level); err != nil {
 			return err
+		}
+		if level == nil {
+			level = make(map[string]interface{})
 		}
 		level["statsUserUplink"] = true
 		level["statsUserDownlink"] = true
@@ -99,6 +108,9 @@ func (c *Config) EnableUserTrafficStats() error {
 		if err := json.Unmarshal(raw, &levelZero); err != nil {
 			return err
 		}
+	}
+	if levelZero == nil {
+		levelZero = make(map[string]interface{})
 	}
 	levelZero["statsUserUplink"] = true
 	levelZero["statsUserDownlink"] = true
