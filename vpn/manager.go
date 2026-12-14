@@ -857,6 +857,17 @@ func (m *Manager) apply() error {
 		}
 	}
 
+	// Apply the L2TP daemon independently before IPsec secret reload. A failure
+	// in the separate IKEv2/IPsec control path must not prevent plain L2TP from
+	// receiving its own updated xl2tpd configuration.
+	if settings.L2TPEnabled {
+		if active, _ := serviceActive("xl2tpd"); !active || l2tpRuntimeChanged {
+			if err = restartUnit("xl2tpd"); err != nil {
+				return err
+			}
+		}
+	}
+
 	if ipsecEnabled {
 		if out, enableErr := exec.Command("systemctl", "enable", "ipsec").CombinedOutput(); enableErr != nil {
 			return fmt.Errorf("启用 Libreswan 开机启动失败: %s", strings.TrimSpace(string(out)))
@@ -866,8 +877,8 @@ func (m *Manager) apply() error {
 				return err
 			}
 		} else if ipsecSecretsChanged {
-			if out, rereadErr := exec.Command("ipsec", "rereadsecrets").CombinedOutput(); rereadErr != nil {
-				return fmt.Errorf("重新加载 Libreswan PSK 失败: %s", strings.TrimSpace(string(out)))
+			if err = rereadLibreswanSecrets(); err != nil {
+				return err
 			}
 		}
 	} else {
@@ -875,13 +886,6 @@ func (m *Manager) apply() error {
 		_ = exec.Command("systemctl", "disable", "ipsec").Run()
 	}
 
-	if settings.L2TPEnabled {
-		if active, _ := serviceActive("xl2tpd"); !active || l2tpRuntimeChanged {
-			if err = restartUnit("xl2tpd"); err != nil {
-				return err
-			}
-		}
-	}
 	return nil
 }
 
