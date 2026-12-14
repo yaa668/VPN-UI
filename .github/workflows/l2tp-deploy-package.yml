@@ -3,7 +3,7 @@ name: Build L2TP rebuild deployment package
 on:
   push:
     branches:
-      - performance/l2tp-throughput-20261214
+      - feature/l2tp-hwdsl2-rebuild
       - performance/l2tp-throughput-20261214
   workflow_dispatch:
 
