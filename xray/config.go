@@ -2,6 +2,7 @@ package xray
 
 import (
 	"bytes"
+	"encoding/json"
 	"x-ui/util/json_util"
 )
 
@@ -59,4 +60,76 @@ func (c *Config) Equals(other *Config) bool {
 		return false
 	}
 	return true
+
 }
+
+// EnableUserTrafficStats preserves the existing Xray policy and enables
+// per-user traffic counters at level 0. Xray inbound users default to level 0.
+func (c *Config) EnableUserTrafficStats() error {
+	policy := make(map[string]json.RawMessage)
+	if len(c.Policy) > 0 {
+		if err := json.Unmarshal(c.Policy, &policy); err != nil {
+			return err
+		}
+	}
+	if policy == nil {
+		policy = make(map[string]json.RawMessage)
+	}
+	levels := make(map[string]json.RawMessage)
+	if raw := policy["levels"]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &levels); err != nil {
+			return err
+		}
+	}
+	if levels == nil {
+		levels = make(map[string]json.RawMessage)
+	}
+	// Existing inbound clients may use non-zero levels in custom templates.
+	// Enable the same counters on every configured level without discarding
+	// any administrator-defined timeout or handshake values.
+	for key, raw := range levels {
+		level := make(map[string]interface{})
+		if err := json.Unmarshal(raw, &level); err != nil {
+			return err
+		}
+		if level == nil {
+			level = make(map[string]interface{})
+		}
+		level["statsUserUplink"] = true
+		level["statsUserDownlink"] = true
+		encodedLevel, err := json.Marshal(level)
+		if err != nil {
+			return err
+		}
+		levels[key] = encodedLevel
+	}
+	levelZero := make(map[string]interface{})
+	if raw := levels["0"]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &levelZero); err != nil {
+			return err
+		}
+	}
+	if levelZero == nil {
+		levelZero = make(map[string]interface{})
+	}
+	levelZero["statsUserUplink"] = true
+	levelZero["statsUserDownlink"] = true
+	encodedLevel, err := json.Marshal(levelZero)
+	if err != nil {
+		return err
+	}
+	levels["0"] = encodedLevel
+	encodedLevels, err := json.Marshal(levels)
+	if err != nil {
+		return err
+	}
+	policy["levels"] = encodedLevels
+
+	encodedPolicy, err := json.Marshal(policy)
+	if err != nil {
+		return err
+	}
+	c.Policy = json_util.RawMessage(encodedPolicy)
+	return nil
+}
+

@@ -222,6 +222,53 @@ func (p *process) Start() (err error) {
 	return nil
 }
 
+
+ // GetUserTraffic reads cumulative per-user counters without resetting the
+ // inbound counters consumed by the existing traffic accounting job.
+ func (p *process) GetUserTraffic() ([]*UserTraffic, error) {
+ 	if p.apiPort == 0 {
+ 		return nil, common.NewError("xray api port wrong:", p.apiPort)
+ 	}
+ 	conn, err := grpc.Dial(fmt.Sprintf("127.0.0.1:%v", p.apiPort), grpc.WithInsecure())
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	defer conn.Close()
+
+ 	client := statsservice.NewStatsServiceClient(conn)
+ 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*2)
+ 	defer cancel()
+ 	resp, err := client.QueryStats(ctx, &statsservice.QueryStatsRequest{Reset_: false})
+ 	if err != nil {
+ 		return nil, err
+ 	}
+
+ 	userTrafficRegex := regexp.MustCompile("^user>>>(.+)>>>traffic>>>(downlink|uplink)$")
+ 	byEmail := make(map[string]*UserTraffic)
+ 	for _, stat := range resp.GetStat() {
+ 		match := userTrafficRegex.FindStringSubmatch(stat.Name)
+ 		if len(match) != 3 {
+ 			continue
+ 		}
+ 		email := match[1]
+ 		item := byEmail[email]
+ 		if item == nil {
+ 			item = &UserTraffic{Email: email}
+ 			byEmail[email] = item
+ 		}
+ 		if match[2] == "downlink" {
+ 			item.Down = stat.Value
+ 		} else {
+ 			item.Up = stat.Value
+ 		}
+ 	}
+ 	result := make([]*UserTraffic, 0, len(byEmail))
+ 	for _, item := range byEmail {
+ 		result = append(result, item)
+ 	}
+ 	return result, nil
+ }
+
 func (p *process) Stop() error {
 	if !p.IsRunning() {
 		return errors.New("xray is not running")
@@ -253,6 +300,11 @@ func (p *process) GetTraffic(reset bool) ([]*Traffic, error) {
 	traffics := make([]*Traffic, 0)
 	for _, stat := range resp.GetStat() {
 		matchs := trafficRegex.FindStringSubmatch(stat.Name)
+		// The stats API now also returns user>>>... entries. They are read
+		// separately by GetUserTraffic and must not be treated as inbound tags.
+		if len(matchs) != 4 {
+			continue
+		}
 		isInbound := matchs[1] == "inbound"
 		tag := matchs[2]
 		isDown := matchs[3] == "downlink"

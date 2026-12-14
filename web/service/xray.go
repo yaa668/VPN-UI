@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"x-ui/logger"
 	"x-ui/xray"
@@ -63,6 +64,11 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Enable per-user counters while preserving the administrator's existing
+	// policy, routing, DNS and other Xray template settings.
+	if err = xrayConfig.EnableUserTrafficStats(); err != nil {
+		return nil, fmt.Errorf("enable Xray user traffic statistics: %w", err)
+	}
 
 	inbounds, err := s.inboundService.GetAllInbounds()
 	if err != nil {
@@ -83,6 +89,13 @@ func (s *XrayService) GetXrayTraffic() ([]*xray.Traffic, error) {
 		return nil, errors.New("xray is not running")
 	}
 	return p.GetTraffic(true)
+}
+
+func (s *XrayService) GetXrayUserTraffic() ([]*xray.UserTraffic, error) {
+	if !s.IsXrayRunning() {
+		return nil, errors.New("xray is not running")
+	}
+	return p.GetUserTraffic()
 }
 
 func (s *XrayService) RestartXray(isForce bool) error {

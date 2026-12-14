@@ -72,7 +72,7 @@
                             <a-tag color="green">[[ status.onlineUsers ]]</a-tag>
                             <a-tooltip>
                                 <template slot="title">
-                                    当前已连接的 L2TP / IKEv2 账号，按用户名去重统计
+                                    L2TP / IKEv2 按实时连接账号统计；VMess / VLESS / Trojan / Shadowsocks 按最近 60 秒有流量的账号统计；SOCKS / HTTP / Dokodemo-door 按活跃客户端 IP 估算
                                 </template>
                                 <a-icon type="question-circle" theme="filled"></a-icon>
                             </a-tooltip>
@@ -84,7 +84,7 @@
                             <a-tag color="blue">[[ status.onlineDevices ]]</a-tag>
                             <a-tooltip>
                                 <template slot="title">
-                                    当前 L2TP PPP 会话与 IKEv2 已建立连接的数量
+                                    L2TP / IKEv2 按 PPP 会话和 Child SA 统计；Xray 协议按活跃客户端 IP 估算。同一 NAT 出口下的多台设备可能合并；反向代理未传递真实客户端 IP 时也无法准确识别，不代表硬件设备唯一标识
                                 </template>
                                 <a-icon type="question-circle" theme="filled"></a-icon>
                             </a-tooltip>
