@@ -35,19 +35,8 @@ func buildXL2TPDConfig(port int) (string, error) {
 // These PPP options follow the hwdsl2/setup-ipsec-vpn L2TP pattern.
 // The old unconditional "lock" option is intentionally not emitted.
 func buildPPPOptions() string {
-	return "+mschap-v2\n" +
-		"ipcp-accept-local\n" +
-		"ipcp-accept-remote\n" +
-		"noccp\n" +
-		"auth\n" +
-		"mtu 1280\n" +
-		"mru 1280\n" +
-		"proxyarp\n" +
-		"lcp-echo-failure 4\n" +
-		"lcp-echo-interval 30\n" +
-		"connect-delay 5000\n" +
-		"ms-dns 1.1.1.1\n" +
-		"ms-dns 8.8.8.8\n"
+	options, _ := buildPPPOptionsWithMTU(1280, 1280)
+	return options
 }
 
 func buildCHAPSecrets(users map[string]string) string {
