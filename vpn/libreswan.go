@@ -69,8 +69,8 @@ func buildCHAPSecrets(users map[string]string) string {
 }
 
 // The L2TP/PPP configuration follows the hwdsl2 Libreswan + xl2tpd
-// architecture. The IKEv2 section is VPN-UI's PSK extension and preserves
-// the current panel's per-inbound client/server identity model.
+// architecture. The IKEv2 section supports Android native PSK authentication,
+// an optional client identity, and an additional non-standard IKE listener.
 func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, string, error) {
 	var conf strings.Builder
 	conf.WriteString("# Managed by VPN-UI. Generated for Libreswan; do not edit manually.\n")
