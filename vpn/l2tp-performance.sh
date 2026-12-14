@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-CONFIG_FILE="\${VPN_UI_L2TP_PERFORMANCE_CONFIG:-/etc/x-ui/vpn-ui-l2tp-performance.env}"
-BACKUP_DIR="\${VPN_UI_L2TP_PERFORMANCE_BACKUP_DIR:-/root/vpn-ui-backups/l2tp-performance}"
+CONFIG_FILE="${VPN_UI_L2TP_PERFORMANCE_CONFIG:-/etc/x-ui/vpn-ui-l2tp-performance.env}"
+BACKUP_DIR="${VPN_UI_L2TP_PERFORMANCE_BACKUP_DIR:-/root/vpn-ui-backups/l2tp-performance}"
 DEFAULT_MTU=1360
 DEFAULT_MRU=1360
 DEFAULT_MSS_CLAMP=true
@@ -16,13 +16,13 @@ read_value() {
   if [[ -r "$CONFIG_FILE" ]]; then
     value="$(awk -F= -v key="$key" '$1 == key {gsub(/^[ \t]+|[ \t]+$/, "", $2); value=$2} END {print value}' "$CONFIG_FILE")"
   fi
-  printf '%s' "\${value:-$fallback}"
+  printf '%s' "${value:-$fallback}"
 }
 
 write_config() {
   local mtu="$1" mru="$2" clamp="$3" tmp
   mkdir -p "$(dirname "$CONFIG_FILE")"
-  tmp="$(mktemp "\${CONFIG_FILE}.tmp.XXXXXX")"
+  tmp="$(mktemp "${CONFIG_FILE}.tmp.XXXXXX")"
   cat >"$tmp" <<EOF
 # Managed by VPN-UI. MTU/MRU range: 1200-1400.
 L2TP_MTU=$mtu
@@ -95,7 +95,7 @@ show_status() {
   fi
 }
 
-case "\${1:-status}" in
+case "${1:-status}" in
   status)
     show_status
     ;;
