@@ -1,0 +1,126 @@
+package vpn
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+)
+
+const (
+	l2tpPerformanceConfigPath = "/etc/x-ui/vpn-ui-l2tp-performance.env"
+	defaultL2TPMTU             = 1360
+	defaultL2TPMRU             = 1360
+	minL2TPMTU                 = 1200
+	maxL2TPMTU                 = 1400
+)
+
+// L2TPPerformanceConfig contains only L2TP-specific transport tuning.
+// It is deliberately stored outside the panel database so no schema or
+// IKEv2 settings are changed by the performance feature.
+type L2TPPerformanceConfig struct {
+	MTU      int
+	MRU      int
+	MSSClamp bool
+}
+
+func defaultL2TPPerformanceConfig() L2TPPerformanceConfig {
+	return L2TPPerformanceConfig{
+		MTU:      defaultL2TPMTU,
+		MRU:      defaultL2TPMRU,
+		MSSClamp: true,
+	}
+}
+
+func validateL2TPMTUMRU(mtu, mru int) error {
+	if mtu < minL2TPMTU || mtu > maxL2TPMTU {
+		return fmt.Errorf("L2TP MTU 必须在 %d-%d 之间", minL2TPMTU, maxL2TPMTU)
+	}
+	if mru < minL2TPMTU || mru > maxL2TPMTU {
+		return fmt.Errorf("L2TP MRU 必须在 %d-%d 之间", minL2TPMTU, maxL2TPMTU)
+	}
+	return nil
+}
+
+func parseL2TPPerformanceConfig(reader io.Reader) (L2TPPerformanceConfig, error) {
+	config := defaultL2TPPerformanceConfig()
+	seen := make(map[string]bool)
+	scanner := bufio.NewScanner(reader)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return config, fmt.Errorf("L2TP 性能配置格式无效: %q", line)
+		}
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if seen[key] {
+			return config, fmt.Errorf("L2TP 性能配置项重复: %s", key)
+		}
+		seen[key] = true
+		switch key {
+		case "L2TP_MTU", "L2TP_MRU":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return config, fmt.Errorf("%s 必须是整数", key)
+			}
+			if key == "L2TP_MTU" {
+				config.MTU = n
+			} else {
+				config.MRU = n
+			}
+		case "L2TP_MSS_CLAMP":
+			switch strings.ToLower(value) {
+			case "true", "1", "yes", "on":
+				config.MSSClamp = true
+			case "false", "0", "no", "off":
+				config.MSSClamp = false
+			default:
+				return config, errors.New("L2TP_MSS_CLAMP 只允许 true 或 false")
+			}
+		default:
+			return config, fmt.Errorf("未知的 L2TP 性能配置项: %s", key)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return config, err
+	}
+	if err := validateL2TPMTUMRU(config.MTU, config.MRU); err != nil {
+		return config, err
+	}
+	return config, nil
+}
+
+func loadL2TPPerformanceConfig() (L2TPPerformanceConfig, error) {
+	return loadL2TPPerformanceConfigFrom(l2tpPerformanceConfigPath)
+}
+
+func loadL2TPPerformanceConfigFrom(path string) (L2TPPerformanceConfig, error) {
+	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		// Keep upgrades from hand-managed/older installations safe while the
+		// installer creates the explicit 1360-byte performance profile.
+		return defaultL2TPPerformanceConfig(), nil
+	}
+	if err != nil {
+		return L2TPPerformanceConfig{}, err
+	}
+	defer file.Close()
+	return parseL2TPPerformanceConfig(file)
+}
+
+func buildPPPOptionsWithMTU(mtu, mru int) (string, error) {
+	if err := validateL2TPMTUMRU(mtu, mru); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(
+		"+mschap-v2\nipcp-accept-local\nipcp-accept-remote\nnoccp\nauth\nmtu %d\nmru %d\nproxyarp\nlcp-echo-failure 4\nlcp-echo-interval 30\nconnect-delay 5000\nms-dns 1.1.1.1\nms-dns 8.8.8.8\n",
+		mtu, mru,
+	), nil
+}

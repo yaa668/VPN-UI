@@ -250,7 +250,25 @@ chmod 0755 "$INSTALL_DIR/install.sh"
 if [[ -f "$INSTALL_DIR/source/upgrade.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/upgrade.sh" "$INSTALL_DIR/upgrade.sh"; fi
 if [[ -f "$INSTALL_DIR/source/backup.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/backup.sh" "$INSTALL_DIR/backup.sh"; fi
 if [[ -f "$INSTALL_DIR/source/uninstall.sh" ]]; then install -m 0755 "$INSTALL_DIR/source/uninstall.sh" "$INSTALL_DIR/uninstall.sh"; fi
-chmod 0755 "$INSTALL_DIR/x-ui" "$INSTALL_DIR/bin/xray-linux-${ARCH}" "$INSTALL_DIR/vpn/firewall.sh"
+chmod 0755 "$INSTALL_DIR/x-ui" "$INSTALL_DIR/bin/xray-linux-${ARCH}" "$INSTALL_DIR/vpn/firewall.sh" "$INSTALL_DIR/vpn/l2tp-performance.sh"
+
+# Initialize the L2TP-only performance profile once. Existing values are
+# deliberately preserved across upgrades and are never stored in the DB.
+PERFORMANCE_CONFIG="/etc/x-ui/vpn-ui-l2tp-performance.env"
+mkdir -p /etc/x-ui
+if [[ ! -e "$PERFORMANCE_CONFIG" ]]; then
+  cat >"$PERFORMANCE_CONFIG" <<'L2TP_PERFORMANCE'
+# Managed by VPN-UI. MTU/MRU range: 1200-1400.
+L2TP_MTU=1360
+L2TP_MRU=1360
+L2TP_MSS_CLAMP=true
+L2TP_PERFORMANCE
+  chmod 0600 "$PERFORMANCE_CONFIG"
+  log "已初始化 L2TP 性能配置（MTU/MRU 1360，TCP MSS clamp 开启）。"
+else
+  chmod 0600 "$PERFORMANCE_CONFIG"
+  log "已保留现有 L2TP 性能配置，不覆盖原有 MTU/MRU。"
+fi
 chown -R root:root "$INSTALL_DIR"
 
 if [[ -n "$PANEL_PORT$BASE_PATH$ADMIN_USER$ADMIN_PASS" ]]; then
