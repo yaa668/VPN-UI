@@ -236,7 +236,7 @@ func (p *process) Start() (err error) {
  	defer conn.Close()
 
  	client := statsservice.NewStatsServiceClient(conn)
- 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
+ 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*2)
  	defer cancel()
  	resp, err := client.QueryStats(ctx, &statsservice.QueryStatsRequest{Reset_: false})
  	if err != nil {
