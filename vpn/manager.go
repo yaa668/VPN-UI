@@ -117,6 +117,10 @@ func NewManager() *Manager { return &Manager{} }
 
 var usernamePattern = regexp.MustCompile("^[A-Za-z0-9_.-]{3,64}$")
 var secretPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]{8,128}$")
+// IKEv2 inbound credentials keep the existing safe character sets but have no
+// minimum or maximum length. The legacy VPN-user validators above stay unchanged.
+var ikev2UsernamePattern = regexp.MustCompile("^[A-Za-z0-9_.-]+$")
+var ikev2PSKPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]+$")
 var l2tpIPsecPSKPattern = regexp.MustCompile("^[A-Za-z0-9!@#$%^&*()_+=.,:-]{16,128}$")
 var identityPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9.-]{1,127}$")
 
@@ -255,10 +259,31 @@ func (m *Manager) GetIKEv2InboundCredentials(inboundID int) (L2TPInboundView, er
 	return view, nil
 }
 
+func validateIKEv2Username(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return errors.New("请填写 IKEv2 用户名")
+	}
+	if !ikev2UsernamePattern.MatchString(value) {
+		return errors.New("IKEv2 用户名仅支持字母、数字、点、下划线和连字符")
+	}
+	return nil
+}
+
+func validateIKEv2PSK(value string) error {
+	if value == "" {
+		return errors.New("请填写 IKEv2 PSK")
+	}
+	if !ikev2PSKPattern.MatchString(value) {
+		return errors.New("IKEv2 PSK 仅支持字母、数字及常用符号，不支持空格")
+	}
+	return nil
+}
+
 func (m *Manager) ValidateIKEv2InboundCredentials(inboundID int, input L2TPInboundInput) error {
 	input.Username = strings.TrimSpace(input.Username)
-	if !usernamePattern.MatchString(input.Username) {
-		return errors.New("IKEv2 用户名必须为 3-64 位字母、数字、点、下划线或连字符")
+	if err := validateIKEv2Username(input.Username); err != nil {
+		return err
 	}
 	var existing model.VPNInboundCredential
 	err := database.GetDB().First(&existing, "inbound_id = ?", inboundID).Error
@@ -266,8 +291,8 @@ func (m *Manager) ValidateIKEv2InboundCredentials(inboundID int, input L2TPInbou
 		return err
 	}
 	if input.PSK != "" {
-		if !secretPattern.MatchString(input.PSK) {
-			return errors.New("IKEv2 PSK 需为 8-128 位，不支持空格")
+		if err := validateIKEv2PSK(input.PSK); err != nil {
+			return err
 		}
 	} else if database.IsNotFound(err) || existing.PSKCipher == "" {
 		return errors.New("请填写 IKEv2 PSK")
