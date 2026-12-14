@@ -3,7 +3,8 @@ name: Build L2TP rebuild deployment package
 on:
   push:
     branches:
-      - feature/l2tp-hwdsl2-rebuild
+      - performance/l2tp-throughput-20261214
+      - performance/l2tp-throughput-20261214
   workflow_dispatch:
 
 permissions:
@@ -36,7 +37,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           go mod download
-          bash -n install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh
+          bash -n install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh vpn/l2tp-performance.sh
           node --check web/assets/js/model/xray.js
           node --check web/assets/js/model/models.js
           go test ./...
@@ -113,11 +114,11 @@ jobs:
       - name: Publish private deployment candidate
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: l2tp-hwdsl2-rc-${{ github.sha }}
-          name: VPN-UI L2TP hwdsl2 deployment candidate (${{ github.sha }})
+          tag_name: l2tp-performance-rc-${{ github.sha }}
+          name: VPN-UI L2TP performance deployment candidate (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           body: |
-            Private deployment candidate built from `feature/l2tp-hwdsl2-rebuild`.
+            Private L2TP performance deployment candidate built from `performance/l2tp-throughput-20261214`.
 
             Automated source tests and AMD64/ARM64 packaging completed. This is a release candidate, not a production certification: complete the Debian 12 PPP, IPsec handshake, DNS, NAT and real-client Internet tests before production use.
           draft: false
