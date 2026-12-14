@@ -87,11 +87,11 @@
                         <a-col :xs="24" :md="8">
                             <div class="vpn-field">
                                 <label>IKEv2 服务器标识（Remote ID）</label>
-                                <a-input v-model="settings.serverId" placeholder="例如 vpn.example.com"></a-input>
+                                <a-input v-model="settings.serverId" placeholder="默认填写与服务器地址相同的域名或 IP"></a-input>
                             </div>
                         </a-col>
                     </a-row>
-                    <div class="vpn-muted">L2TP 用户名和密码在“入站列表”中配置。IKEv2 的服务器 Remote ID 使用此处的服务器标识；客户端 IPSec 标识符在对应入站中可选配置，留空时服务器接受任意客户端标识。</div>
+                    <div class="vpn-muted">L2TP 用户名和密码在“入站列表”中配置。Android 原生 IKEv2/IPSec PSK 默认以服务器地址验证服务器身份，因此此处 Remote ID 建议与服务器地址保持一致；客户端 IPSec 标识符在对应入站中可选配置，留空时服务器接受任意客户端标识。旧默认值 vpn-ui-server 会在服务器地址已填写时自动迁移为服务器地址。</div>
                     <a-button type="primary" style="margin-top:12px" @click="saveSettings">保存服务器参数</a-button>
                 </a-card>
 
