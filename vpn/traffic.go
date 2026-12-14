@@ -18,9 +18,9 @@ import (
 const vpnTrafficSnapshotKey = "vpn_inbound_traffic_snapshot_v1"
 
 type vpnFirewallCounters struct {
-	L2TPUpload  uint64 `json:"l2tpUpload"`
-	L2TPDownload uint64 `json:"l2tpDownload"`
-	IKEv2Upload uint64 `json:"ikev2Upload"`
+	L2TPUpload    uint64 `json:"l2tpUpload"`
+	L2TPDownload  uint64 `json:"l2tpDownload"`
+	IKEv2Upload   uint64 `json:"ikev2Upload"`
 	IKEv2Download uint64 `json:"ikev2Download"`
 }
 
