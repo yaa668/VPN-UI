@@ -61,6 +61,7 @@ func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
 		return raw
 	}
 
+	changed := false
 	setEmail := func(user map[string]interface{}, index int) {
 		if email, ok := user["email"].(string); ok && strings.TrimSpace(email) != "" {
 			return
@@ -70,12 +71,13 @@ func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
 			inboundID = i.Port
 		}
 		user["email"] = fmt.Sprintf("vpnui-inbound-%d-client-%d@local", inboundID, index)
+		changed = true
 	}
 
 	switch i.Protocol {
 	case VMess, VLESS, Trojan:
 		clients, ok := settings["clients"].([]interface{})
-		if !ok {
+		if !ok || len(clients) == 0 {
 			clients, _ = settings["users"].([]interface{})
 		}
 		for index, value := range clients {
@@ -99,6 +101,9 @@ func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
 		}
 	}
 
+	if !changed {
+		return raw
+	}
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		return raw
