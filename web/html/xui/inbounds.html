@@ -80,7 +80,7 @@
                             <template slot="port" slot-scope="text, dbInbound">
                                 <template v-if="dbInbound.isIKEv2">
                                     <a-tag color="blue">UDP 500/4500</a-tag>
-                                    <a-tag v-if="dbInbound.port !== 500" color="purple">附加 {{dbInbound.port}}</a-tag>
+                                    <a-tag v-if="dbInbound.port !== 500" color="purple">附加 [[ dbInbound.port ]]</a-tag>
                                 </template>
                                 <template v-else>[[ dbInbound.port ]]</template>
                             </template>
