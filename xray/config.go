@@ -78,6 +78,22 @@ func (c *Config) EnableUserTrafficStats() error {
 			return err
 		}
 	}
+	// Existing inbound clients may use non-zero levels in custom templates.
+	// Enable the same counters on every configured level without discarding
+	// any administrator-defined timeout or handshake values.
+	for key, raw := range levels {
+		level := make(map[string]interface{})
+		if err := json.Unmarshal(raw, &level); err != nil {
+			return err
+		}
+		level["statsUserUplink"] = true
+		level["statsUserDownlink"] = true
+		encodedLevel, err := json.Marshal(level)
+		if err != nil {
+			return err
+		}
+		levels[key] = encodedLevel
+	}
 	levelZero := make(map[string]interface{})
 	if raw := levels["0"]; len(raw) > 0 {
 		if err := json.Unmarshal(raw, &levelZero); err != nil {
@@ -86,7 +102,6 @@ func (c *Config) EnableUserTrafficStats() error {
 	}
 	levelZero["statsUserUplink"] = true
 	levelZero["statsUserDownlink"] = true
-
 	encodedLevel, err := json.Marshal(levelZero)
 	if err != nil {
 		return err
