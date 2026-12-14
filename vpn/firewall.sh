@@ -166,11 +166,20 @@ fi
 
 # TCP MSS clamping is isolated to L2TP PPP traffic. It never matches the
 # IKEv2 client subnet or administrator-managed forwarding chains.
+install_l2tp_mss_rules() {
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i ppp+ -o "$WAN_IF" -s 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || return 1
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i "$WAN_IF" -o ppp+ -d 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || return 1
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -j RETURN || return 1
+}
+
 if [[ "$L2TP_ENABLED" == "true" && "$L2TP_MSS_CLAMP" == "true" ]]; then
   ensure_table_jump mangle FORWARD VPN-UI-L2TP-MSS
-  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i ppp+ -o "$WAN_IF" -s 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
-  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i "$WAN_IF" -o ppp+ -d 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
-  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -j RETURN
+  if ! install_l2tp_mss_rules; then
+    # MSS clamping is an optional optimization. A kernel without TCPMSS must
+    # not prevent the remaining L2TP forwarding/NAT rules from being applied.
+    echo "Warning: TCPMSS target unavailable; continuing without L2TP MSS clamping." >&2
+    remove_table_jump mangle FORWARD VPN-UI-L2TP-MSS
+  fi
 else
   remove_table_jump mangle FORWARD VPN-UI-L2TP-MSS
 fi
