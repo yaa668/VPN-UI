@@ -64,7 +64,11 @@ func testFirewallScript(t *testing.T, l2tpEnabled, ikev2Enabled bool, verify fun
 	if ikev2Enabled {
 		ikev2Value = "true"
 	}
-	config := "IPSEC_ENABLED=" + l2tpValue + "\nIKEV2_ENABLED=" + ikev2Value + "\nIKEV2_CUSTOM_PORT=500\nL2TP_ENABLED=" + l2tpValue + "\nL2TP_IPSEC_ENABLED=" + l2tpValue + "\nL2TP_PORT=1701\n"
+	ipsecValue := "false"
+	if l2tpEnabled || ikev2Enabled {
+		ipsecValue = "true"
+	}
+	config := "IPSEC_ENABLED=" + ipsecValue + "\nIKEV2_ENABLED=" + ikev2Value + "\nIKEV2_CUSTOM_PORT=500\nL2TP_ENABLED=" + l2tpValue + "\nL2TP_IPSEC_ENABLED=" + l2tpValue + "\nL2TP_PORT=1701\n"
 	if err := os.WriteFile(firewallConfig, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -74,12 +78,12 @@ func testFirewallScript(t *testing.T, l2tpEnabled, ikev2Enabled bool, verify fun
 	}
 
 	cmd := exec.Command("bash", "firewall.sh")
-	cmd.Env = append(os.Environ(),
-		"PATH="+bin+":"+os.Getenv("PATH"),
-		"IPTABLES_LOG="+logPath,
-		"VPN_UI_FIREWALL_CONFIG="+firewallConfig,
-		"VPN_UI_L2TP_PERFORMANCE_CONFIG="+performanceConfig,
-	)
+	cmd.Env = []string{
+		"PATH=" + bin + ":" + os.Getenv("PATH"),
+		"IPTABLES_LOG=" + logPath,
+		"VPN_UI_FIREWALL_CONFIG=" + firewallConfig,
+		"VPN_UI_L2TP_PERFORMANCE_CONFIG=" + performanceConfig,
+	}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("firewall script failed: %s: %v", output, err)
