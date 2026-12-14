@@ -1138,9 +1138,10 @@ Inbound.Settings = class extends XrayCommonClass {
 };
 
 Inbound.VPNSettings = class extends Inbound.Settings {
-    constructor(protocol, username='', password='', passwordSet=false, ipsecEnabled=false, psk='', pskSet=false) {
+    constructor(protocol, username='', password='', passwordSet=false, ipsecEnabled=false, psk='', pskSet=false, identifier='') {
         super(protocol);
         this.username = username;
+        this.identifier = identifier;
         this.password = password;
         this.passwordSet = passwordSet;
         this.ipsecEnabled = ipsecEnabled;
@@ -1157,6 +1158,7 @@ Inbound.VPNSettings = class extends Inbound.Settings {
             !!json.ipsecEnabled,
             json.psk || '',
             !!json.pskSet,
+            json.identifier || '',
         );
     }
 
@@ -1173,7 +1175,7 @@ Inbound.VPNSettings = class extends Inbound.Settings {
         }
         if (this.protocol === Protocols.IKEV2) {
             return {
-                username: this.username,
+                identifier: this.identifier,
                 psk: this.psk,
                 pskSet: this.pskSet,
             };

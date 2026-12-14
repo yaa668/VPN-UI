@@ -13,6 +13,7 @@ fi
 
 IPSEC_ENABLED="false"
 IKEV2_ENABLED="false"
+IKEV2_CUSTOM_PORT="500"
 L2TP_ENABLED="false"
 L2TP_IPSEC_ENABLED="false"
 L2TP_PORT="0"
@@ -23,6 +24,7 @@ if [[ -r "$CONFIG_FILE" ]]; then
     case "$key" in
       IPSEC_ENABLED) [[ "$value" == "true" ]] && IPSEC_ENABLED="true" || IPSEC_ENABLED="false" ;;
       IKEV2_ENABLED) [[ "$value" == "true" ]] && IKEV2_ENABLED="true" || IKEV2_ENABLED="false" ;;
+      IKEV2_CUSTOM_PORT) [[ "$value" =~ ^[0-9]{1,5}$ ]] && IKEV2_CUSTOM_PORT="$value" || IKEV2_CUSTOM_PORT="500" ;;
       L2TP_ENABLED) [[ "$value" == "true" ]] && L2TP_ENABLED="true" || L2TP_ENABLED="false" ;;
       L2TP_IPSEC_ENABLED) [[ "$value" == "true" ]] && L2TP_IPSEC_ENABLED="true" || L2TP_IPSEC_ENABLED="false" ;;
       L2TP_PORT) [[ "$value" =~ ^[0-9]{1,5}$ ]] && L2TP_PORT="$value" || L2TP_PORT="0" ;;
@@ -32,6 +34,15 @@ fi
 
 if (( L2TP_PORT < 0 || L2TP_PORT > 65535 )); then
   echo "Invalid L2TP UDP port in $CONFIG_FILE" >&2
+  exit 1
+fi
+
+if (( IKEV2_CUSTOM_PORT < 0 || IKEV2_CUSTOM_PORT > 65535 )); then
+  echo "Invalid IKEv2 custom UDP port in $CONFIG_FILE" >&2
+  exit 1
+fi
+if (( IKEV2_CUSTOM_PORT == 4500 )); then
+  echo "UDP 4500 is reserved for IKEv2 NAT-T and cannot be a custom IKE port" >&2
   exit 1
 fi
 
@@ -62,9 +73,13 @@ remove_rule() {
 # INPUT rules are isolated from administrator-managed firewall chains.
 ensure_jump INPUT VPN-UI-INPUT
 if [[ "$IPSEC_ENABLED" == "true" ]]; then
+  # Keep Android/native IKEv2 and NAT-T listeners available at all times.
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 500 -j ACCEPT
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 4500 -j ACCEPT
   "$IPTABLES" -A VPN-UI-INPUT -p esp -j ACCEPT
+fi
+if [[ "$IKEV2_ENABLED" == "true" ]] && (( IKEV2_CUSTOM_PORT > 0 && IKEV2_CUSTOM_PORT != 500 )); then
+  "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$IKEV2_CUSTOM_PORT" -j ACCEPT
 fi
 
 if [[ "$L2TP_ENABLED" == "true" ]] && (( L2TP_PORT > 0 )); then

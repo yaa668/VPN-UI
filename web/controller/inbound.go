@@ -91,8 +91,10 @@ func (a *InboundController) validateVPNInbound(inbound *model.Inbound, ignoreID 
 	if inbound.Port < 1 || inbound.Port > 65535 {
 		return errors.New("入站端口必须在 1-65535 之间")
 	}
-	if inbound.Protocol == model.IKEv2 && inbound.Port != 500 {
-		return errors.New("IKEv2 原生客户端使用 UDP 500/4500，入站端口固定为 500")
+	if inbound.Protocol == model.IKEv2 {
+		if err := vpn.ValidateIKEv2InboundPort(inbound.Port); err != nil {
+			return err
+		}
 	}
 	if inbound.Protocol == model.L2TP && (inbound.Port == 500 || inbound.Port == 4500) {
 		return errors.New("L2TP 数据端口不能占用 IPsec 握手端口 UDP 500 或 4500")
@@ -239,6 +241,9 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 	if err = c.ShouldBind(inbound); err != nil {
 		jsonMsg(c, "修改", err)
 		return
+	}
+	if inbound.Protocol == model.IKEv2 && inbound.Port == 0 {
+		inbound.Port = 500
 	}
 	var vpnCredentials vpn.L2TPInboundInput
 	if inbound.IsVPNProtocol() {
