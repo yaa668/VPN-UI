@@ -88,6 +88,7 @@ func TestBuildLibreswanConfigForL2TPIPsec(t *testing.T) {
 		"rightprotoport=17/%any",
 		"authby=secret",
 		"also=vpn-ui-l2tp-shared",
+		"ike=aes128-sha2;modp3072",
 	} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("Libreswan L2TP config missing %q", want)
@@ -95,6 +96,33 @@ func TestBuildLibreswanConfigForL2TPIPsec(t *testing.T) {
 	}
 	if !strings.Contains(secrets, "%any %any : PSK \"example-l2tp-psk-123456\"") {
 		t.Fatalf("missing L2TP PSK secret: %s", secrets)
+	}
+}
+
+func TestValidateL2TPIPsecPSKRequiresFIPSCompatibleLength(t *testing.T) {
+	if err := validateL2TPIPsecPSK("12345678"); err == nil {
+		t.Fatal("8-byte L2TP IPsec PSK must be rejected")
+	}
+	if err := validateL2TPIPsecPSK("1234567890abcdef"); err != nil {
+		t.Fatalf("16-byte L2TP IPsec PSK should be accepted: %v", err)
+	}
+	if err := validateL2TPIPsecPSK("1234567890abc def"); err == nil {
+		t.Fatal("L2TP IPsec PSK containing spaces must be rejected")
+	}
+	if err := validateL2TPIPsecPSK(strings.Repeat("a", 129)); err == nil {
+		t.Fatal("L2TP IPsec PSK longer than 128 characters must be rejected")
+	}
+}
+
+func TestBuildLibreswanConfigRejectsShortL2TPPSK(t *testing.T) {
+	settings := Settings{
+		L2TPEnabled:      true,
+		L2TPIPsecEnabled: true,
+		L2TPPort:         1701,
+		L2TPPSK:          "12345678",
+	}
+	if _, _, err := buildLibreswanConfig(settings, nil); err == nil {
+		t.Fatal("buildLibreswanConfig must reject an 8-byte L2TP IPsec PSK")
 	}
 }
 
