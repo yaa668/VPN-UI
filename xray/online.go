@@ -89,7 +89,7 @@ func endpointPortAndHost(value string) (int, string, bool) {
 		return 0, "", false
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
-	if ip == nil {
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() {
 		return 0, "", false
 	}
 	return port, ip.String(), true
