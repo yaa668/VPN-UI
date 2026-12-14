@@ -131,8 +131,10 @@
                 this.spinning = true;
                 const msg = await HttpUtil.post('/xui/vpn/api/settings/save', this.settings);
                 this.spinning = false;
-                if (msg.success) this.$message.success(msg.msg || '保存成功');
-                else this.$message.error(msg.msg);
+                if (msg.success) {
+                    this.$message.success(msg.msg || '保存成功');
+                    await this.loadSettings();
+                } else this.$message.error(msg.msg);
             },
             async loadStatus() {
                 const msg = await HttpUtil.post('/xui/vpn/api/status');
