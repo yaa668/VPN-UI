@@ -291,8 +291,8 @@ func (s *Server) startTask() {
 		time.Sleep(time.Second * 5)
 		// 每 10 秒统计一次流量，首次启动延迟 5 秒，与重启 xray 的时间错开
 		s.cron.AddJob("@every 10s", job.NewXrayTrafficJob())
-	// Every 10 seconds, sample the VPN forwarding-rule counters into inbound totals.
-	s.cron.AddJob("@every 10s", job.NewVPNTrafficJob())
+		// 每 10 秒采集一次 VPN 转发规则计数并累计到入站流量。
+		s.cron.AddJob("@every 10s", job.NewVPNTrafficJob())
 	}()
 
 	// 每 30 秒检查一次 inbound 流量超出和到期的情况
