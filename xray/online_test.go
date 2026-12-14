@@ -8,15 +8,19 @@ import (
 func TestParseEstablishedTCPClientIPs(t *testing.T) {
 	output := `ESTAB 0 0 10.0.0.1:443 203.0.113.10:51000
 ESTAB 0 0 10.0.0.1:443 203.0.113.10:51001
+ESTAB 0 0 127.0.0.1:443 203.0.113.12:54000
 ESTAB 0 0 10.0.0.1:8443 203.0.113.11:52000
 ESTAB 0 0 127.0.0.1:443 127.0.0.1:53000
 `
 	got := parseEstablishedTCPClientIPs(output, map[int]struct{}{443: {}})
-	if len(got[443]) != 1 {
-		t.Fatalf("expected one distinct remote IP on port 443, got %#v", got)
+	if len(got[443]) != 2 {
+		t.Fatalf("expected two distinct remote IPs on port 443, got %#v", got)
 	}
 	if _, ok := got[443]["203.0.113.10"]; !ok {
 		t.Fatalf("expected remote IP to be retained: %#v", got)
+	}
+	if _, ok := got[443]["203.0.113.12"]; !ok {
+		t.Fatalf("expected loopback-bound inbound to retain external client IP: %#v", got)
 	}
 }
 
