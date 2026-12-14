@@ -2,10 +2,13 @@
 set -Eeuo pipefail
 
 IPTABLES="${IPTABLES:-iptables}"
+IP="${IP:-ip}"
+SYSCTL="${SYSCTL:-sysctl}"
 command -v "$IPTABLES" >/dev/null 2>&1 || { echo "iptables is not installed" >&2; exit 1; }
-command -v ip >/dev/null 2>&1 || { echo "iproute2 is not installed" >&2; exit 1; }
+command -v "$IP" >/dev/null 2>&1 || { echo "iproute2 is not installed" >&2; exit 1; }
+command -v "$SYSCTL" >/dev/null 2>&1 || { echo "sysctl is not installed" >&2; exit 1; }
 
-WAN_IF="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+WAN_IF="$("$IP" -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
 if [[ -z "$WAN_IF" ]]; then
   echo "Cannot determine the default IPv4 interface" >&2
   exit 1
@@ -17,7 +20,8 @@ IKEV2_CUSTOM_PORT="500"
 L2TP_ENABLED="false"
 L2TP_IPSEC_ENABLED="false"
 L2TP_PORT="0"
-CONFIG_FILE="/etc/x-ui/vpn-ui-firewall.env"
+L2TP_MSS_CLAMP="true"
+CONFIG_FILE="${VPN_UI_FIREWALL_CONFIG:-/etc/x-ui/vpn-ui-firewall.env}"
 
 if [[ -r "$CONFIG_FILE" ]]; then
   while IFS='=' read -r key value; do
@@ -30,6 +34,15 @@ if [[ -r "$CONFIG_FILE" ]]; then
       L2TP_PORT) [[ "$value" =~ ^[0-9]{1,5}$ ]] && L2TP_PORT="$value" || L2TP_PORT="0" ;;
     esac
   done < "$CONFIG_FILE"
+fi
+
+L2TP_PERFORMANCE_CONFIG="${VPN_UI_L2TP_PERFORMANCE_CONFIG:-/etc/x-ui/vpn-ui-l2tp-performance.env}"
+if [[ -r "$L2TP_PERFORMANCE_CONFIG" ]]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      L2TP_MSS_CLAMP) [[ "$value" == "false" ]] && L2TP_MSS_CLAMP="false" || L2TP_MSS_CLAMP="true" ;;
+    esac
+  done < "$L2TP_PERFORMANCE_CONFIG"
 fi
 
 if (( L2TP_PORT < 0 || L2TP_PORT > 65535 )); then
@@ -68,6 +81,35 @@ remove_rule() {
   while "$IPTABLES" -t "$table" -C "$chain" "$@" 2>/dev/null; do
     "$IPTABLES" -t "$table" -D "$chain" "$@"
   done
+}
+
+ensure_table_jump() {
+  local table="$1"
+  local parent="$2"
+  local chain="$3"
+  "$IPTABLES" -t "$table" -N "$chain" 2>/dev/null || true
+  "$IPTABLES" -t "$table" -C "$parent" -j "$chain" 2>/dev/null ||
+    "$IPTABLES" -t "$table" -I "$parent" 1 -j "$chain"
+  "$IPTABLES" -t "$table" -F "$chain"
+}
+
+remove_table_jump() {
+  local table="$1"
+  local parent="$2"
+  local chain="$3"
+  while "$IPTABLES" -t "$table" -C "$parent" -j "$chain" 2>/dev/null; do
+    "$IPTABLES" -t "$table" -D "$parent" -j "$chain"
+  done
+  "$IPTABLES" -t "$table" -F "$chain" 2>/dev/null || true
+}
+
+apply_sysctl_if_present() {
+  local key="$1"
+  local value="$2"
+  if "$SYSCTL" -n "$key" >/dev/null 2>&1; then
+    "$SYSCTL" -q -w "$key=$value" ||
+      echo "Warning: unable to apply $key=$value" >&2
+  fi
 }
 
 # INPUT rules are isolated from administrator-managed firewall chains.
@@ -122,13 +164,36 @@ fi
 
 "$IPTABLES" -A VPN-UI-FORWARD -j RETURN
 
+# TCP MSS clamping is isolated to L2TP PPP traffic. It never matches the
+# IKEv2 client subnet or administrator-managed forwarding chains.
+if [[ "$L2TP_ENABLED" == "true" && "$L2TP_MSS_CLAMP" == "true" ]]; then
+  ensure_table_jump mangle FORWARD VPN-UI-L2TP-MSS
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i ppp+ -o "$WAN_IF" -s 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -i "$WAN_IF" -o ppp+ -d 10.10.0.0/24 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  "$IPTABLES" -t mangle -A VPN-UI-L2TP-MSS -j RETURN
+else
+  remove_table_jump mangle FORWARD VPN-UI-L2TP-MSS
+fi
+
+# Moderate UDP/socket queue tuning for L2TP. These values cap buffering rather
+# than reserving memory and are applied only while L2TP is enabled.
+if [[ "$L2TP_ENABLED" == "true" ]]; then
+  apply_sysctl_if_present net.core.rmem_default 262144
+  apply_sysctl_if_present net.core.wmem_default 262144
+  apply_sysctl_if_present net.core.rmem_max 16777216
+  apply_sysctl_if_present net.core.wmem_max 16777216
+  apply_sysctl_if_present net.core.netdev_max_backlog 4096
+  apply_sysctl_if_present net.ipv4.udp_rmem_min 8192
+  apply_sysctl_if_present net.ipv4.udp_wmem_min 8192
+fi
+
 # hwdsl2's forwarding prerequisites, persisted by /etc/sysctl.d/99-vpn-ui.conf.
-sysctl -q -w net.ipv4.ip_forward=1
-sysctl -q -w net.ipv4.conf.all.rp_filter=0
-sysctl -q -w net.ipv4.conf.default.rp_filter=0
-sysctl -q -w "net.ipv4.conf.${WAN_IF}.rp_filter=0"
-sysctl -q -w net.ipv4.conf.all.accept_redirects=0
-sysctl -q -w net.ipv4.conf.default.accept_redirects=0
-sysctl -q -w net.ipv4.conf.all.send_redirects=0
-sysctl -q -w net.ipv4.conf.default.send_redirects=0
-sysctl -q -w "net.ipv4.conf.${WAN_IF}.send_redirects=0"
+"$SYSCTL" -q -w net.ipv4.ip_forward=1
+"$SYSCTL" -q -w net.ipv4.conf.all.rp_filter=0
+"$SYSCTL" -q -w net.ipv4.conf.default.rp_filter=0
+"$SYSCTL" -q -w "net.ipv4.conf.${WAN_IF}.rp_filter=0"
+"$SYSCTL" -q -w net.ipv4.conf.all.accept_redirects=0
+"$SYSCTL" -q -w net.ipv4.conf.default.accept_redirects=0
+"$SYSCTL" -q -w net.ipv4.conf.all.send_redirects=0
+"$SYSCTL" -q -w net.ipv4.conf.default.send_redirects=0
+"$SYSCTL" -q -w "net.ipv4.conf.${WAN_IF}.send_redirects=0"
