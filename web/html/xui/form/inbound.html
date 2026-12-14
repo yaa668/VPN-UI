@@ -93,7 +93,7 @@
     <a-form layout="inline" style="margin: 8px 0 12px;">
         <a-form-item label="IPSec 标识符（可选）">
             <a-input v-model.trim="inbound.settings.identifier"
-                     placeholder="与手机端 IPSec 标识符一致；手机留空时此处也留空"
+                     placeholder="与手机端 IPSec 标识符一致；手机允许留空时此处也留空"
                      style="width: 300px;"></a-input>
         </a-form-item>
         <a-form-item label="IPSec 预共享密钥（PSK）" required>
@@ -103,7 +103,7 @@
         </a-form-item>
     </a-form>
     <a-alert type="info" show-icon message="Android 原生 IKEv2/IPSec PSK 兼容模式"
-             description="手机端选择“IKEv2/IPSec PSK”：服务器地址填写 VPN 协议管理中的服务器地址；IPSec 标识符可留空，若在此填写则手机端必须填写相同值；预共享密钥填写上方 PSK。UDP 500 和 NAT-T 4500 始终保留。附加 UDP 端口仅供支持自定义 IKE 端口的客户端使用，且需在云厂商安全组中放行。"
+             description="手机端选择“IKEv2/IPSec PSK”：服务器地址填写 VPN 协议管理中的服务器地址；IPSec 标识符按手机要求填写，若手机允许留空则此处也留空，若填写则两端必须一致；预共享密钥填写上方 PSK。UDP 500 和 NAT-T 4500 始终保留。附加 UDP 端口仅供支持自定义 IKE 端口的客户端使用，且需在云厂商安全组中放行。"
              style="margin: 8px 0 16px;"></a-alert>
 </template>
 
