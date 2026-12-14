@@ -82,8 +82,8 @@ func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, str
 		if settings.L2TPPort < 1 || settings.L2TPPort > 65535 {
 			return "", "", fmt.Errorf("L2TP 入站端口无效: %d", settings.L2TPPort)
 		}
-		if strings.TrimSpace(settings.L2TPPSK) == "" {
-			return "", "", errors.New("启用 L2TP/IPsec 时缺少共享密钥")
+		if err := validateL2TPIPsecPSK(settings.L2TPPSK); err != nil {
+			return "", "", err
 		}
 
 		conf.WriteString("\nconn vpn-ui-l2tp-shared\n")
@@ -99,7 +99,10 @@ func buildLibreswanConfig(settings Settings, users []model.VPNUser) (string, str
 		conf.WriteString("    dpddelay=30\n")
 		conf.WriteString("    dpdtimeout=300\n")
 		conf.WriteString("    ikev2=never\n")
-		conf.WriteString("    ike=aes256-sha2;modp2048,aes128-sha2;modp2048,aes256-sha1;modp2048,aes128-sha1;modp2048\n")
+		// Some clients offer AES128/SHA2_256 with MODP3072. Keep the
+		// hwdsl2-compatible MODP2048 fallbacks while explicitly accepting
+		// the observed MODP3072 proposal instead of failing Main Mode.
+		conf.WriteString("    ike=aes128-sha2;modp3072,aes256-sha2;modp3072,aes256-sha2;modp2048,aes128-sha2;modp2048,aes256-sha1;modp2048,aes128-sha1;modp2048\n")
 		conf.WriteString("    phase2alg=aes_gcm-null,aes128-sha1,aes256-sha1,aes256-sha2_512,aes128-sha2,aes256-sha2\n")
 		conf.WriteString("    ikelifetime=24h\n")
 		conf.WriteString("    salifetime=24h\n")
