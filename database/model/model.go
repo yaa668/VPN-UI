@@ -87,7 +87,7 @@ func (i *Inbound) xraySettingsWithStatsIdentity() json_util.RawMessage {
 		}
 	case Shadowsocks:
 		clients, ok := settings["clients"].([]interface{})
-		if !ok {
+		if !ok || len(clients) == 0 {
 			clients, _ = settings["users"].([]interface{})
 		}
 		if len(clients) > 0 {
