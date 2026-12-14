@@ -26,7 +26,7 @@ jobs:
       - name: Download modules
         run: go mod download
       - name: Validate shell scripts
-        run: bash -n install.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh
+        run: bash -n quick-install.sh install.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh
       - name: Validate frontend model JavaScript
         run: |
           node --check web/assets/js/model/xray.js
