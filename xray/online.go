@@ -201,7 +201,7 @@ func GetActiveClientIPs(endpoints []InboundEndpoint) map[int]map[string]struct{}
 	}
 
 	if _, err := exec.LookPath("conntrack"); err == nil {
-		if output, err := exec.Command("conntrack", "-L", "-p", "udp").CombinedOutput(); len(output) > 0 {
+		if output, err := exec.Command("conntrack", "-L", "-p", "udp").CombinedOutput(); err == nil && len(output) > 0 {
 			mergeClientIPMaps(result, parseUDPConntrackClientIPs(string(output), ports))
 		}
 	}
