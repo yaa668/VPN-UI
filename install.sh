@@ -116,16 +116,74 @@ fi
 log "安装系统依赖和 VPN 服务端程序。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-BASE_PACKAGES=(ca-certificates curl wget tar unzip strongswan xl2tpd ppp iptables iproute2 openssl)
+
+# Migrate the IPsec daemon from strongSwan to the Libreswan backend used by
+# hwdsl2/setup-ipsec-vpn. Preserve the old configuration before removing the
+# conflicting daemon packages; VPN-UI regenerates only its own managed files.
+SWAN_PACKAGES=()
+MIGRATED_STRONGSWAN=0
+while IFS= read -r package; do
+  package_name="${package%%:*}"
+  case "$package_name" in
+    strongswan|strongswan-*|charon-systemd) SWAN_PACKAGES+=("$package_name"); MIGRATED_STRONGSWAN=1 ;;
+  esac
+done < <(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null || true)
+if (( ${#SWAN_PACKAGES[@]} > 0 )); then
+  IPSEC_BACKUP_DIR="/root/vpn-ui-backups/ipsec-before-libreswan-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$IPSEC_BACKUP_DIR"
+  for item in /etc/ipsec.conf /etc/ipsec.secrets /etc/ipsec.d; do
+    [[ -e "$item" ]] && cp -a "$item" "$IPSEC_BACKUP_DIR/"
+  done
+  log "已备份原 strongSwan 配置到 $IPSEC_BACKUP_DIR。"
+  systemctl stop strongswan-starter.service strongswan.service charon-systemd.service 2>/dev/null || true
+  apt-get remove -y "${SWAN_PACKAGES[@]}"
+fi
+
+BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps kmod)
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
 apt-get install -y "${BASE_PACKAGES[@]}"
-apt-get install -y strongswan-starter 2>/dev/null || true
+
+if [[ "$MIGRATED_STRONGSWAN" -eq 1 ]]; then
+  # The old strongSwan snippets are backed up above. Move legacy top-level
+  # *.conf / *.secrets files out of Libreswan's include glob so incompatible
+  # directives or stale PSKs cannot break the new backend.
+  if [[ -d /etc/ipsec.d ]]; then
+    LEGACY_IPSEC_SNIPPETS="$IPSEC_BACKUP_DIR/disabled-ipsec.d"
+    mkdir -p "$LEGACY_IPSEC_SNIPPETS"
+    while IFS= read -r -d '' legacy_file; do
+      mv -- "$legacy_file" "$LEGACY_IPSEC_SNIPPETS/"
+    done < <(find /etc/ipsec.d -maxdepth 1 \( -type f -o -type l \) \
+      \( -name '*.conf' -o -name '*.secrets' \) -print0)
+  fi
+
+  # The previous secrets file is preserved in the backup. Start with an empty
+  # Libreswan secrets file; VPN-UI will write current encrypted DB credentials
+  # into its managed block when the panel starts and applies enabled inbounds.
+  cat >/etc/ipsec.secrets <<'IPSEC_SECRETS'
+# Managed PSK entries are written by VPN-UI.
+IPSEC_SECRETS
+  chmod 0600 /etc/ipsec.secrets
+
+  # Keep Libreswan stopped until VPN-UI has regenerated configuration from
+  # the existing inbound database. The panel will enable it when required.
+  systemctl disable --now ipsec.service 2>/dev/null || true
+
+  # strongSwan's charondebug directives are not Libreswan options. Install a
+  # clean base config; only the new VPN-UI snippet remains in the include glob.
+  cat >/etc/ipsec.conf <<'IPSEC'
+config setup
+    uniqueids=no
+    ikev1-policy=accept
+
+include /etc/ipsec.d/*.conf
+IPSEC
+fi
 
 # A newly installed xl2tpd package may start its default daemon. Keep it off
 # until the administrator explicitly enables L2TP in the VPN-UI panel.
-if [[ $HAD_DB -eq 0 && $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
+if [[ $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
   systemctl disable --now xl2tpd 2>/dev/null || true
 fi
 
@@ -207,13 +265,18 @@ fi
 
 cat >/etc/sysctl.d/99-vpn-ui.conf <<'SYSCTL'
 net.ipv4.ip_forward=1
+net.ipv4.conf.all.rp_filter=0
+net.ipv4.conf.default.rp_filter=0
+net.ipv4.conf.all.accept_redirects=0
+net.ipv4.conf.default.accept_redirects=0
+net.ipv4.conf.all.send_redirects=0
+net.ipv4.conf.default.send_redirects=0
 SYSCTL
 sysctl --system >/dev/null
 
 systemctl daemon-reload
 systemctl enable x-ui
 systemctl enable vpn-ui-firewall.service
-systemctl enable strongswan-starter 2>/dev/null || systemctl enable strongswan 2>/dev/null || true
 systemctl restart vpn-ui-firewall.service
 systemctl restart x-ui
 

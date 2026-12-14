@@ -30,7 +30,7 @@ bash install.sh
 - 管理员用户名
 - 管理员密码（至少 6 位，输入时不回显）
 
-安装器会自动检测 AMD64 / ARM64，并使用程序包内对应架构的预编译文件。随后安装 strongSwan、xl2tpd、PPP 和网络工具，创建 systemd 服务，并迁移/保留现有 x-ui 数据库。
+安装器会自动检测 AMD64 / ARM64，并使用程序包内对应架构的预编译文件。随后安装 Libreswan、xl2tpd、PPP 和网络工具，创建 systemd 服务，并迁移/保留现有 x-ui 数据库。
 
 ## 非交互安装
 
@@ -83,8 +83,15 @@ bash /usr/local/x-ui/uninstall.sh
 
 After installation, open **Inbound List → Add Inbound**:
 
-- Select **L2TP** to create the system VPN listener. Its UDP port defaults to 1701 and can be changed. Enter the L2TP username and password directly in the inbound editor. Plain L2TP is the default and does not use an IPsec shared key; traffic is not encrypted at the VPN layer. Optionally enable IPsec and set a PSK to encrypt the tunnel. The selected port is applied to xl2tpd and, when IPsec is enabled, the strongSwan L2TP transport selector.
+- Select **L2TP** to create the system VPN listener. Its UDP port defaults to 1701 and can be changed. Enter the L2TP username and password directly in the inbound editor. Plain L2TP is the default and does not use an IPsec shared key; traffic is not encrypted at the VPN layer. Optionally enable IPsec and set a PSK to encrypt the tunnel. The selected port is applied to xl2tpd and, when IPsec is enabled, the Libreswan L2TP transport selector.
 - Select **IKEv2/IPSec PSK** to create the native mobile VPN listener. Enter the username and per-inbound PSK in the inbound editor. UDP 500 and UDP 4500 (NAT-T) are required; the inbound list displays 500 as the primary port.
 - The same list supports edit, enable/disable and delete. VPN entries are stored in the inbound table but are excluded from the Xray configuration generator.
 - Only one L2TP entry and one IKEv2 entry can exist at a time. L2TP username/password and IKEv2 username/PSK are stored encrypted and configured in the inbound editor. Existing legacy VPN user records remain supported for backward compatibility. IKEv2 server identity and server address remain managed in the VPN Protocol Management page.
 - For custom L2TP ports, also allow that UDP port in the cloud provider security group. Native phone L2TP clients commonly assume UDP 1701, so keep the default for built-in mobile VPN clients.
+
+
+### IPsec 后端迁移说明
+
+新版安装器将 IPsec 服务端从 strongSwan 迁移到 Debian 12 官方仓库中的 Libreswan，以采用 hwdsl2/setup-ipsec-vpn 使用的 Libreswan + xl2tpd + PPP 技术组合。迁移前会将原有 `/etc/ipsec.conf`、`/etc/ipsec.secrets` 和 `/etc/ipsec.d` 备份到 `/root/vpn-ui-backups/`，再移除冲突的 strongSwan 服务包。VPN-UI 数据库、入站账号、面板登录信息和 Xray 配置不会因此清空。
+
+请注意：迁移会切换 IPsec 服务端实现。已有 IKEv2 客户端需要使用当前面板导出的 PSK 参数重新连接验证；不要在未备份的情况下手动删除服务器上的 IPsec 配置。

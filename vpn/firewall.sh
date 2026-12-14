@@ -1,58 +1,119 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 IPTABLES="${IPTABLES:-iptables}"
 command -v "$IPTABLES" >/dev/null 2>&1 || { echo "iptables is not installed" >&2; exit 1; }
-WAN_IF="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {print $5}')"
+command -v ip >/dev/null 2>&1 || { echo "iproute2 is not installed" >&2; exit 1; }
+
+WAN_IF="$(ip -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
 if [[ -z "$WAN_IF" ]]; then
   echo "Cannot determine the default IPv4 interface" >&2
   exit 1
 fi
 
 IPSEC_ENABLED="false"
+IKEV2_ENABLED="false"
+L2TP_ENABLED="false"
+L2TP_IPSEC_ENABLED="false"
 L2TP_PORT="0"
 CONFIG_FILE="/etc/x-ui/vpn-ui-firewall.env"
+
 if [[ -r "$CONFIG_FILE" ]]; then
   while IFS='=' read -r key value; do
     case "$key" in
       IPSEC_ENABLED) [[ "$value" == "true" ]] && IPSEC_ENABLED="true" || IPSEC_ENABLED="false" ;;
+      IKEV2_ENABLED) [[ "$value" == "true" ]] && IKEV2_ENABLED="true" || IKEV2_ENABLED="false" ;;
+      L2TP_ENABLED) [[ "$value" == "true" ]] && L2TP_ENABLED="true" || L2TP_ENABLED="false" ;;
+      L2TP_IPSEC_ENABLED) [[ "$value" == "true" ]] && L2TP_IPSEC_ENABLED="true" || L2TP_IPSEC_ENABLED="false" ;;
       L2TP_PORT) [[ "$value" =~ ^[0-9]{1,5}$ ]] && L2TP_PORT="$value" || L2TP_PORT="0" ;;
     esac
   done < "$CONFIG_FILE"
 fi
+
 if (( L2TP_PORT < 0 || L2TP_PORT > 65535 )); then
   echo "Invalid L2TP UDP port in $CONFIG_FILE" >&2
   exit 1
 fi
 
+ensure_jump() {
+  local parent="$1"
+  local chain="$2"
+  "$IPTABLES" -N "$chain" 2>/dev/null || true
+  "$IPTABLES" -C "$parent" -j "$chain" 2>/dev/null || "$IPTABLES" -I "$parent" 1 -j "$chain"
+  "$IPTABLES" -F "$chain"
+}
+
 ensure_rule() {
-  local table="$1"; shift
-  local chain="$1"; shift
+  local table="$1"
+  local chain="$2"
+  shift 2
   "$IPTABLES" -t "$table" -C "$chain" "$@" 2>/dev/null || "$IPTABLES" -t "$table" -A "$chain" "$@"
 }
 
-for subnet in 10.10.0.0/24 10.20.0.0/24; do
-  ensure_rule nat POSTROUTING -s "$subnet" -o "$WAN_IF" -j MASQUERADE
-  ensure_rule filter FORWARD -s "$subnet" -j ACCEPT
-  ensure_rule filter FORWARD -d "$subnet" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-done
+remove_rule() {
+  local table="$1"
+  local chain="$2"
+  shift 2
+  while "$IPTABLES" -t "$table" -C "$chain" "$@" 2>/dev/null; do
+    "$IPTABLES" -t "$table" -D "$chain" "$@"
+  done
+}
 
-# Isolate rules owned by VPN-UI. Flush and rebuild this chain on every apply so
-# changing or deleting an inbound removes its previous UDP port rule.
-"$IPTABLES" -N VPN-UI-INPUT 2>/dev/null || true
-if ! "$IPTABLES" -C INPUT -j VPN-UI-INPUT 2>/dev/null; then
-  "$IPTABLES" -I INPUT 1 -j VPN-UI-INPUT
-fi
-"$IPTABLES" -F VPN-UI-INPUT
+# INPUT rules are isolated from administrator-managed firewall chains.
+ensure_jump INPUT VPN-UI-INPUT
 if [[ "$IPSEC_ENABLED" == "true" ]]; then
-  # IKE negotiation and NAT-T (UDP 500/4500).
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 500 -j ACCEPT
   "$IPTABLES" -A VPN-UI-INPUT -p udp --dport 4500 -j ACCEPT
-  # Permit native ESP when the client/server path does not require NAT-T.
   "$IPTABLES" -A VPN-UI-INPUT -p esp -j ACCEPT
 fi
-if (( L2TP_PORT > 0 )); then
-  "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$L2TP_PORT" -j ACCEPT
+
+if [[ "$L2TP_ENABLED" == "true" ]] && (( L2TP_PORT > 0 )); then
+  if [[ "$L2TP_IPSEC_ENABLED" == "true" ]]; then
+    # Accept L2TP only after IPsec policy validation; reject clear-text fallback.
+    "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$L2TP_PORT" -m policy --dir in --pol ipsec -j ACCEPT
+    "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$L2TP_PORT" -j DROP
+  else
+    "$IPTABLES" -A VPN-UI-INPUT -p udp --dport "$L2TP_PORT" -j ACCEPT
+  fi
+fi
+"$IPTABLES" -A VPN-UI-INPUT -j RETURN
+
+# Forwarding rules are managed in a dedicated chain. No global FORWARD policy
+# or administrator-owned rules are flushed or replaced.
+ensure_jump FORWARD VPN-UI-FORWARD
+"$IPTABLES" -A VPN-UI-FORWARD -m conntrack --ctstate INVALID -j DROP
+
+if [[ "$L2TP_ENABLED" == "true" ]]; then
+  "$IPTABLES" -A VPN-UI-FORWARD -i ppp+ -o "$WAN_IF" -s 10.10.0.0/24 -j ACCEPT
+  "$IPTABLES" -A VPN-UI-FORWARD -i "$WAN_IF" -o ppp+ -d 10.10.0.0/24 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+  "$IPTABLES" -A VPN-UI-FORWARD -i ppp+ -o ppp+ -s 10.10.0.0/24 -d 10.10.0.0/24 -j ACCEPT
+  ensure_rule nat POSTROUTING -s 10.10.0.0/24 -o "$WAN_IF" -j MASQUERADE
+else
+  remove_rule nat POSTROUTING -s 10.10.0.0/24 -o "$WAN_IF" -j MASQUERADE
 fi
 
+# Remove the legacy unconditional IKEv2 MASQUERADE rule from the previous
+# backend before installing the policy-aware Libreswan rule.
+remove_rule nat POSTROUTING -s 10.20.0.0/24 -o "$WAN_IF" -j MASQUERADE
+
+if [[ "$IKEV2_ENABLED" == "true" ]]; then
+  "$IPTABLES" -A VPN-UI-FORWARD -i "$WAN_IF" -d 10.20.0.0/24 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+  "$IPTABLES" -A VPN-UI-FORWARD -s 10.20.0.0/24 -o "$WAN_IF" -j ACCEPT
+  "$IPTABLES" -A VPN-UI-FORWARD -s 10.20.0.0/24 -o ppp+ -j ACCEPT
+  ensure_rule nat POSTROUTING -s 10.20.0.0/24 -o "$WAN_IF" -m policy --dir out --pol none -j MASQUERADE
+else
+  remove_rule nat POSTROUTING -s 10.20.0.0/24 -o "$WAN_IF" -m policy --dir out --pol none -j MASQUERADE
+fi
+
+"$IPTABLES" -A VPN-UI-FORWARD -j RETURN
+
+# hwdsl2's forwarding prerequisites, persisted by /etc/sysctl.d/99-vpn-ui.conf.
 sysctl -q -w net.ipv4.ip_forward=1
+sysctl -q -w net.ipv4.conf.all.rp_filter=0
+sysctl -q -w net.ipv4.conf.default.rp_filter=0
+sysctl -q -w "net.ipv4.conf.${WAN_IF}.rp_filter=0"
+sysctl -q -w net.ipv4.conf.all.accept_redirects=0
+sysctl -q -w net.ipv4.conf.default.accept_redirects=0
+sysctl -q -w net.ipv4.conf.all.send_redirects=0
+sysctl -q -w net.ipv4.conf.default.send_redirects=0
+sysctl -q -w "net.ipv4.conf.${WAN_IF}.send_redirects=0"

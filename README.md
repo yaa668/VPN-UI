@@ -10,10 +10,10 @@ The upstream x-ui code, web assets, database models, controllers, settings and G
 
 ### Added VPN protocols
 
-- **L2TP** — xl2tpd + PPP, with optional strongSwan/IPsec. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed. Plain L2TP is the default; enabling IPsec requires UDP 500/4500 and an optional per-inbound PSK.
-- **IKEv2/IPSec PSK** — strongSwan; it is managed in the same Inbound List. Native clients use UDP 500 and UDP 4500 (NAT-T), so the UI displays port 500 as the primary inbound port and keeps it fixed.
+- **L2TP** — xl2tpd + PPP, with optional Libreswan/IPsec. It is created, edited, enabled, disabled and deleted from the same Inbound List as Xray protocols. The UDP data port defaults to 1701 and can be changed. Plain L2TP is the default; enabling IPsec requires UDP 500/4500 and an optional per-inbound PSK.
+- **IKEv2/IPSec PSK** — Libreswan; it is managed in the same Inbound List. Native clients use UDP 500 and UDP 4500 (NAT-T), so the UI displays port 500 as the primary inbound port and keeps it fixed.
 
-The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through strongSwan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. L2TP username/password and IKEv2 username/PSK are configured directly in each inbound; VPN Protocol Management retains only server address and IKEv2 server identity settings.
+The VPN protocol entries are persisted in the existing inbound table but are filtered out of the Xray JSON configuration. Their lifecycle is applied through Libreswan/xl2tpd and a dedicated VPN-UI firewall chain. Only one L2TP entry and one IKEv2 entry are supported at a time. L2TP username/password and IKEv2 username/PSK are configured directly in each inbound; VPN Protocol Management retains only server address and IKEv2 server identity settings.
 
 PPTP and OpenVPN are deliberately not included.
 
@@ -28,7 +28,7 @@ bash install.sh
 
 The first-run installer asks for the panel port, URL base path, administrator username and password. It builds the panel from source, fetches the architecture-matched Xray runtime assets from the pinned upstream x-ui 0.3.2 release, installs VPN dependencies and configures systemd.
 
-See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions.
+See [docs/INSTALL.md](docs/INSTALL.md) for upload, non-interactive install, upgrade, backup and uninstall instructions. See [docs/L2TP_REBUILD.md](docs/L2TP_REBUILD.md) for the new L2TP backend architecture.
 
 ## Unified inbound management
 
@@ -48,7 +48,7 @@ The path is a URL prefix, not an authentication substitute. The panel still requ
 
 ## VPN architecture
 
-- strongSwan is shared by L2TP/IPsec and IKEv2/IPSec PSK.
+- Libreswan is shared by L2TP/IPsec and IKEv2/IPSec PSK.
 - xl2tpd and PPP provide the L2TP tunnel and user authentication.
 - VPN account and credential records are stored in separate database tables.
 - VPN credentials are encrypted at rest using a dedicated 32-byte key file at `/etc/x-ui/vpn-credentials.key` with mode `0600`; include `/etc/x-ui` in backups.
@@ -58,7 +58,8 @@ The path is a URL prefix, not an authentication substitute. The panel still requ
 
 - `main`: stable branch; not overwritten during feature development.
 - `x-ui-baseline`: imported upstream x-ui source baseline.
-- `feature/l2tp-ikev2`: active implementation branch.
+- `feature/l2tp-ikev2`: previous implementation branch.
+- `feature/l2tp-hwdsl2-rebuild`: Libreswan / hwdsl2-based L2TP refactor.
 
 ## Validation status
 
@@ -67,8 +68,9 @@ GitHub Actions runs Go formatting, tests, build and shell syntax checks. A succe
 ## Upstream and license
 
 - Original panel: https://github.com/vaxilu/x-ui
-- strongSwan: https://github.com/strongswan/strongswan
+- hwdsl2 reference implementation: https://github.com/hwdsl2/setup-ipsec-vpn
+- Libreswan: https://github.com/libreswan/libreswan
 - xl2tpd: https://github.com/xelerance/xl2tpd
 - PPP: https://github.com/ppp-project/ppp
 
-The original x-ui GPL-3.0 license and copyright notices are retained. Distribution of modified builds must comply with GPL-3.0.
+The original x-ui GPL-3.0 license and copyright notices are retained. Distribution of modified builds must comply with GPL-3.0. The hwdsl2 project is used as a technical reference; its scripts are not bundled or executed by VPN-UI.

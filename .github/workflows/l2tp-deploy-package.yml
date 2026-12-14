@@ -1,0 +1,131 @@
+name: Build L2TP rebuild deployment package
+
+on:
+  push:
+    branches:
+      - feature/l2tp-hwdsl2-rebuild
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vpn-ui-l2tp-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build Debian/Ubuntu deployment bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+
+      - name: Install ARM64 cross compiler and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu unzip
+
+      - name: Test and validate source
+        run: |
+          set -Eeuo pipefail
+          go mod download
+          bash -n install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh
+          node --check web/assets/js/model/xray.js
+          node --check web/assets/js/model/models.js
+          go test ./...
+
+      - name: Build AMD64 and ARM64 panel binaries
+        run: |
+          set -Eeuo pipefail
+          mkdir -p vpn-ui/dist/linux-amd64/bin vpn-ui/dist/linux-arm64/bin
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC=gcc \
+            go build -p 1 -trimpath -o vpn-ui/dist/linux-amd64/x-ui .
+          CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC=aarch64-linux-gnu-gcc \
+            go build -p 1 -trimpath -o vpn-ui/dist/linux-arm64/x-ui .
+
+      - name: Download matching Xray runtimes and Geo data
+        run: |
+          set -Eeuo pipefail
+
+          download_runtime() {
+            local arch="$1"
+            local asset="$2"
+            local dir="vpn-ui/dist/linux-${arch}/bin"
+
+            mkdir -p "$dir"
+            curl -fL --retry 3 --connect-timeout 15 \
+              "https://github.com/XTLS/Xray-core/releases/latest/download/${asset}" \
+              -o "$dir/xray.zip"
+            unzip -q "$dir/xray.zip" -d "$dir"
+            rm -f "$dir/xray.zip" "$dir/geoip.dat" "$dir/geosite.dat"
+            curl -fL --retry 3 --connect-timeout 15 \
+              https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat \
+              -o "$dir/geoip.dat"
+            curl -fL --retry 3 --connect-timeout 15 \
+              https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat \
+              -o "$dir/geosite.dat"
+            test -s "$dir/xray"
+            test -s "$dir/geoip.dat"
+            test -s "$dir/geosite.dat"
+            mv "$dir/xray" "$dir/xray-linux-${arch}"
+            chmod 0755 "$dir/xray-linux-${arch}"
+          }
+
+          download_runtime amd64 Xray-linux-64.zip
+          download_runtime arm64 Xray-linux-arm64-v8a.zip
+
+      - name: Assemble and verify deployment archive
+        run: |
+          set -Eeuo pipefail
+          cp x-ui.service vpn-ui/x-ui.service
+          cp x-ui.sh vpn-ui/x-ui.sh
+          cp -a config vpn-ui/
+          cp -a vpn vpn-ui/
+          cp -a web vpn-ui/
+          cp -a database vpn-ui/
+          cp -a logger vpn-ui/
+          cp -a util vpn-ui/
+          cp -a v2ui vpn-ui/
+          cp -a xray vpn-ui/
+          cp go.mod go.sum main.go vpn-ui/
+          cp install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn-ui/
+          chmod 0755 vpn-ui/install.sh vpn-ui/deploy.sh vpn-ui/upgrade.sh vpn-ui/backup.sh vpn-ui/uninstall.sh
+          test -s vpn-ui/dist/linux-amd64/x-ui
+          test -s vpn-ui/dist/linux-arm64/x-ui
+          test -s vpn-ui/dist/linux-amd64/bin/xray-linux-amd64
+          test -s vpn-ui/dist/linux-arm64/bin/xray-linux-arm64
+          test -s vpn-ui/dist/linux-amd64/bin/geoip.dat
+          test -s vpn-ui/dist/linux-amd64/bin/geosite.dat
+          test -s vpn-ui/dist/linux-arm64/bin/geoip.dat
+          test -s vpn-ui/dist/linux-arm64/bin/geosite.dat
+          tar -czf vpn-ui.tar.gz vpn-ui
+          tar -tzf vpn-ui.tar.gz >/dev/null
+          sha256sum vpn-ui.tar.gz | tee vpn-ui.tar.gz.sha256
+          ls -lh vpn-ui.tar.gz vpn-ui.tar.gz.sha256
+
+      - name: Publish private deployment candidate
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: l2tp-hwdsl2-rc-${{ github.sha }}
+          name: VPN-UI L2TP hwdsl2 deployment candidate (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          body: |
+            Private deployment candidate built from `feature/l2tp-hwdsl2-rebuild`.
+
+            Automated source tests and AMD64/ARM64 packaging completed. This is a release candidate, not a production certification: complete the Debian 12 PPP, IPsec handshake, DNS, NAT and real-client Internet tests before production use.
+          draft: false
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: |
+            vpn-ui.tar.gz
+            vpn-ui.tar.gz.sha256

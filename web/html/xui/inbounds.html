@@ -100,10 +100,10 @@
                                     <a-tag v-if="inbounds[index].stream.isXTls" color="blue">xtls</a-tag>
                                 </template>
                                 <template v-else-if="dbInbound.isL2TP">
-                                    <a-tag color="purple">strongSwan + xl2tpd</a-tag>
+                                    <a-tag color="purple">Libreswan + xl2tpd</a-tag>
                                 </template>
                                 <template v-else-if="dbInbound.isIKEv2">
-                                    <a-tag color="purple">strongSwan</a-tag>
+                                    <a-tag color="purple">Libreswan</a-tag>
                                 </template>
                                 <template v-else>无</template>
                             </template>
