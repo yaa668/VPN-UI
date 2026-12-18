@@ -163,18 +163,15 @@ func ApplyL2TPOptions() error {
 	if err != nil {
 		return err
 	}
-	content, err := buildPPPOptionsWithMTU(profile.effective(secure))
-	if err != nil {
-		return err
-	}
+	mtu, mru := profile.effective(secure)
 	const path = "/etc/ppp/options.xl2tpd"
 	old, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	// Do not replace unmanaged PPP settings.
-	if !strings.Contains(string(old), "\n+mschap-v2\n") && !strings.HasPrefix(string(old), "+mschap-v2\n") {
-		return errors.New("无法确认 PPP 配置归属")
+	content, err := updatePPPSize(string(old), mtu, mru)
+	if err != nil {
+		return err
 	}
 	if _, err = writeManagedFileIfChanged(path, content, 0600); err != nil {
 		return err
@@ -186,4 +183,34 @@ func ApplyL2TPOptions() error {
 		return err
 	}
 	return nil
+}
+
+func updatePPPSize(old string, mtu, mru int) (string, error) {
+	if err := validateL2TPMTUMRU(mtu, mru); err != nil {
+		return "", err
+	}
+	lines := strings.Split(old, "\n")
+	counts := make(map[string]int)
+	for index, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		key := fields[0]
+		counts[key]++
+		if key == "mtu" || key == "mru" {
+			if len(fields) != 2 {
+				return "", errors.New("PPP MTU/MRU 格式不明确")
+			}
+			size := mtu
+			if key == "mru" {
+				size = mru
+			}
+			lines[index] = fmt.Sprintf("%s %d", key, size)
+		}
+	}
+	if counts["mtu"] != 1 || counts["mru"] != 1 || counts["+mschap-v2"] == 0 || counts["auth"] == 0 {
+		return "", errors.New("无法确认 PPP 配置归属或 MTU/MRU 重复")
+	}
+	return strings.Join(lines, "\n"), nil
 }

@@ -95,3 +95,13 @@ func TestTransportProfileIsolation(t *testing.T) {
 		if _, err := parseL2TPPerformanceConfig(strings.NewReader(input)); err == nil { t.Fatal(input) }
 	}
 }
+
+func TestUpdatePPPSize(t *testing.T) {
+	old := "+mschap-v2\nauth\nmtu 1360\nmru 1320\nms-dns 192.0.2.10\n"
+	want := "+mschap-v2\nauth\nmtu 1280\nmru 1280\nms-dns 192.0.2.10\n"
+	got, err := updatePPPSize(old, 1280, 1280)
+	if err != nil || got != want { t.Fatalf("PPP options %q %v", got, err) }
+	for _, unsafe := range []string{"",old+"mtu 1400\n","mtu 1300\nmru 1300\n"} {
+		if _, err := updatePPPSize(unsafe,1280,1280); err == nil { t.Fatal("should reject unmanaged or ambiguous options") }
+	}
+}

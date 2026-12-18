@@ -5,6 +5,7 @@ on:
     branches:
       - feature/l2tp-hwdsl2-rebuild
       - performance/l2tp-throughput-20261214
+      - performance/l2tp-runtime-20261218
       - feature/all-protocol-online-stats-20261214
   workflow_dispatch:
 
@@ -38,7 +39,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           go mod download
-          bash -n install.sh deploy.sh upgrade.sh backup.sh uninstall.sh vpn/firewall.sh vpn/l2tp-performance.sh
+          for script in quick-install.sh install.sh upgrade.sh backup.sh uninstall.sh vpn/*.sh; do bash -n "$script"; done
+          bash vpn/l2tp-runtime-test.sh
           node --check web/assets/js/model/xray.js
           node --check web/assets/js/model/models.js
           go test ./...
@@ -90,6 +92,8 @@ jobs:
           cp x-ui.sh vpn-ui/x-ui.sh
           cp -a config vpn-ui/
           cp -a vpn vpn-ui/
+          cp docs/L2TP_PERFORMANCE.md quick-install.sh vpn-ui/
+          test -s vpn-ui/vpn/l2tp-upgrade.sh
           cp -a web vpn-ui/
           cp -a database vpn-ui/
           cp -a logger vpn-ui/
@@ -112,7 +116,26 @@ jobs:
           sha256sum vpn-ui.tar.gz | tee vpn-ui.tar.gz.sha256
           ls -lh vpn-ui.tar.gz vpn-ui.tar.gz.sha256
 
+      - name: Publish L2TP runtime candidate
+        if: github.ref == 'refs/heads/performance/l2tp-runtime-20261218'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: l2tp-runtime-rc-${{ github.sha }}
+          name: VPN-UI L2TP runtime candidate (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          body: |
+            L2TP runtime diagnostics, per-transport PPP profiles and isolated UDP buffer experiments.
+            Includes AMD64 and ARM64. See L2TP_PERFORMANCE.md for testing and rollback.
+            Real client throughput has not been verified.
+          draft: false
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            vpn-ui.tar.gz
+            vpn-ui.tar.gz.sha256
       - name: Publish private deployment candidate
+        if: github.ref != 'refs/heads/performance/l2tp-runtime-20261218'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: all-protocol-online-stats-rc-${{ github.sha }}
