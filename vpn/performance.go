@@ -25,6 +25,8 @@ type L2TPPerformanceConfig struct {
 	MTU      int
 	MRU      int
 	MSSClamp bool
+	PlainMTU int
+	IPsecMTU int
 }
 
 func defaultL2TPPerformanceConfig() L2TPPerformanceConfig {
@@ -65,15 +67,23 @@ func parseL2TPPerformanceConfig(reader io.Reader) (L2TPPerformanceConfig, error)
 		}
 		seen[key] = true
 		switch key {
-		case "L2TP_MTU", "L2TP_MRU":
+		case "L2TP_MTU", "L2TP_MRU", "L2TP_PLAIN_MTU", "L2TP_IPSEC_MTU":
 			n, err := strconv.Atoi(value)
 			if err != nil {
 				return config, fmt.Errorf("%s 必须是整数", key)
 			}
-			if key == "L2TP_MTU" {
+			if err := validateL2TPMTUMRU(n, n); err != nil {
+				return config, err
+			}
+			switch key {
+			case "L2TP_MTU":
 				config.MTU = n
-			} else {
+			case "L2TP_MRU":
 				config.MRU = n
+			case "L2TP_PLAIN_MTU":
+				config.PlainMTU = n
+			case "L2TP_IPSEC_MTU":
+				config.IPsecMTU = n
 			}
 		case "L2TP_MSS_CLAMP":
 			switch strings.ToLower(value) {
@@ -115,6 +125,19 @@ func loadL2TPPerformanceConfigFrom(path string) (L2TPPerformanceConfig, error) {
 	return parseL2TPPerformanceConfig(file)
 }
 
+// Existing installations retain both (possibly asymmetric) values unless
+// the operator has tested and selected a profile for this transport.
+func (c L2TPPerformanceConfig) effective(ipsec bool) (int, int) {
+	mtu := c.PlainMTU
+	if ipsec {
+		mtu = c.IPsecMTU
+	}
+	if mtu != 0 {
+		return mtu, mtu
+	}
+	return c.MTU, c.MRU
+}
+
 func buildPPPOptionsWithMTU(mtu, mru int) (string, error) {
 	if err := validateL2TPMTUMRU(mtu, mru); err != nil {
 		return "", err
@@ -123,4 +146,44 @@ func buildPPPOptionsWithMTU(mtu, mru int) (string, error) {
 		"+mschap-v2\nipcp-accept-local\nipcp-accept-remote\nnoccp\nauth\nmtu %d\nmru %d\nproxyarp\nlcp-echo-failure 4\nlcp-echo-interval 30\nconnect-delay 5000\nms-dns 1.1.1.1\nms-dns 8.8.8.8\n",
 		mtu, mru,
 	), nil
+}
+
+// ApplyL2TPOptions updates only the managed options file used at the next
+// PPP handshake. No DB access, service restart or IPsec reload is required.
+func ApplyL2TPOptions() error {
+	data, err := os.ReadFile("/etc/x-ui/vpn-ui-firewall.env")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains("\n"+string(data), "\nL2TP_ENABLED=true\n") {
+		return errors.New("L2TP 未启用")
+	}
+	secure := strings.Contains("\n"+string(data), "\nL2TP_IPSEC_ENABLED=true\n")
+	profile, err := loadL2TPPerformanceConfig()
+	if err != nil {
+		return err
+	}
+	content, err := buildPPPOptionsWithMTU(profile.effective(secure))
+	if err != nil {
+		return err
+	}
+	const path = "/etc/ppp/options.xl2tpd"
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	// Do not replace unmanaged PPP settings.
+	if !strings.Contains(string(old), "\n+mschap-v2\n") && !strings.HasPrefix(string(old), "+mschap-v2\n") {
+		return errors.New("无法确认 PPP 配置归属")
+	}
+	if _, err = writeManagedFileIfChanged(path, content, 0600); err != nil {
+		return err
+	}
+	if err = validatePPPOptions(); err != nil {
+		if restoreErr := atomicWriteFile(path, old, 0600); restoreErr != nil {
+			return fmt.Errorf("PPP 校验失败 %v, 恢复失败 %w", err, restoreErr)
+		}
+		return err
+	}
+	return nil
 }

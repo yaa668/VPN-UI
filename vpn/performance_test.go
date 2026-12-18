@@ -83,3 +83,15 @@ func TestLoadL2TPPerformanceConfigReadsFile(t *testing.T) {
 		t.Fatalf("unexpected loaded config: %+v", got)
 	}
 }
+
+func TestTransportProfileIsolation(t *testing.T) {
+	c, err := parseL2TPPerformanceConfig(strings.NewReader("L2TP_MTU=1360\nL2TP_MRU=1320\nL2TP_IPSEC_MTU=1280\n"))
+	if err != nil { t.Fatal(err) }
+	if a,b := c.effective(false); a != 1360 || b != 1320 { t.Fatal("changed plain L2TP") }
+	if a,b := c.effective(true); a != 1280 || b != 1280 { t.Fatal("wrong IPsec MTU") }
+	c.PlainMTU = 1400
+	if a,b := c.effective(false); a != 1400 || b != 1400 { t.Fatal("wrong plain MTU") }
+	for _, input := range []string{"L2TP_PLAIN_MTU=0","L2TP_IPSEC_MTU=1401","L2TP_PLAIN_MTU=1300\nL2TP_PLAIN_MTU=1301"} {
+		if _, err := parseL2TPPerformanceConfig(strings.NewReader(input)); err == nil { t.Fatal(input) }
+	}
+}

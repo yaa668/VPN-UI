@@ -282,6 +282,14 @@ func main() {
 	}
 
 	switch os.Args[1] {
+	case "l2tp-options":
+		if err := vpn.ApplyL2TPOptions(); err != nil {
+			log.Fatal(err)
+		}
+	case "l2tp-buffer":
+		if err := vpn.TuneL2TPBuffer(); err != nil {
+			log.Fatal(err)
+		}
 	case "run":
 		err := runCmd.Parse(os.Args[2:])
 		if err != nil {

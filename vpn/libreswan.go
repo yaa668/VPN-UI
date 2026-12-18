@@ -3,6 +3,7 @@ package vpn
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -242,10 +243,17 @@ func validatePPPOptions() error {
 	if _, err := exec.LookPath("pppd"); err != nil {
 		return errors.New("未检测到 pppd，请安装 Debian ppp 软件包")
 	}
+	// /dev/ppp alone does not indicate support for PPP over L2TP.
 	if _, err := os.Stat("/dev/ppp"); os.IsNotExist(err) {
-		if _, modprobeErr := exec.LookPath("modprobe"); modprobeErr == nil {
-			_ = exec.Command("modprobe", "ppp_generic").Run()
-			_ = exec.Command("modprobe", "pppol2tp").Run()
+		if err := exec.Command("modprobe", "ppp_generic").Run(); err != nil {
+			log.Printf("L2TP ppp_generic: %v", err)
+		}
+	}
+	if _, err := os.Stat("/sys/module/l2tp_ppp"); os.IsNotExist(err) {
+		if err := exec.Command("modprobe", "l2tp_ppp").Run(); err != nil {
+			if fallback := exec.Command("modprobe", "pppol2tp").Run(); fallback != nil {
+				log.Printf("L2TP kernel module unavailable or built-in (%v, %v), verify xl2tpd session mode", err, fallback)
+			}
 		}
 	}
 	if _, err := os.Stat("/dev/ppp"); err != nil {
