@@ -29,6 +29,7 @@ jobs:
       - name: Download modules
         run: go mod download
       - name: Validate shell scripts
+        run: |
           for script in quick-install.sh install.sh upgrade.sh backup.sh uninstall.sh vpn/*.sh; do bash -n "$script"; done
           bash vpn/l2tp-runtime-test.sh
       - name: Validate frontend model JavaScript

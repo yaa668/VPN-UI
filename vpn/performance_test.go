@@ -60,7 +60,7 @@ func TestBuildPPPOptionsWithMTU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"mtu 1360", "mru 1320", "+mschap-v2", "auth", "proxyarp", "ms-dns 1.1.1.1"} {
+	for _, want := range []string{"mtu 1360", "mru 1320", "novj", "+mschap-v2", "auth", "proxyarp", "ms-dns 1.1.1.1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("PPP options missing %q", want)
 		}

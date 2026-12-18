@@ -82,6 +82,13 @@ systemctl start x-ui
 sleep 3
 systemctl is-active --quiet x-ui
 if grep -qx 'L2TP_ENABLED=true' /etc/x-ui/vpn-ui-firewall.env 2>/dev/null; then
+  for ((attempt=0; attempt<20; attempt++)); do
+    if grep -qx novj /etc/ppp/options.xl2tpd 2>/dev/null && systemctl is-active --quiet xl2tpd; then
+      break
+    fi
+    sleep 1
+  done
+  grep -qx novj /etc/ppp/options.xl2tpd
   systemctl is-active --quiet xl2tpd
   "$base/x-ui" l2tp-options
   bash "$base/vpn/firewall.sh" --mss-only

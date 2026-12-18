@@ -6,6 +6,8 @@
 
 在带有多协议在线统计的 VPN-UI 上，使用本次提交的 quick-install.sh 加 --l2tp-rc 和完整提交 SHA。脚本下载同一提交的候选包并校验 SHA256。专项升级保留 Xray、Geo 数据、面板配置及数据库，更新面板程序、L2TP 脚本与配套源码。x-ui 重启时 Xray 连接可能短暂中断，请在低峰期操作。若有本地代码修改，请先检查差异。全新安装可解压完整包后运行 bash vpn-ui/install.sh。
 
+新建的 L2TP 会话通过 pppd 的 novj 关闭双向 VJ TCP/IP 头部压缩，避免依赖前序压缩状态。原先未协商 VJ 的客户端不会因此改变。认证与 IPsec 配置保持不变。
+
 ## 先测基线
 
     tool=/usr/local/x-ui/vpn/l2tp-performance.sh

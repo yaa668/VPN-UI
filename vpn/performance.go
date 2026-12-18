@@ -143,7 +143,7 @@ func buildPPPOptionsWithMTU(mtu, mru int) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf(
-		"+mschap-v2\nipcp-accept-local\nipcp-accept-remote\nnoccp\nauth\nmtu %d\nmru %d\nproxyarp\nlcp-echo-failure 4\nlcp-echo-interval 30\nconnect-delay 5000\nms-dns 1.1.1.1\nms-dns 8.8.8.8\n",
+		"+mschap-v2\nipcp-accept-local\nipcp-accept-remote\nnoccp\nnovj\nauth\nmtu %d\nmru %d\nproxyarp\nlcp-echo-failure 4\nlcp-echo-interval 30\nconnect-delay 5000\nms-dns 1.1.1.1\nms-dns 8.8.8.8\n",
 		mtu, mru,
 	), nil
 }
