@@ -793,6 +793,7 @@ func (m *Manager) apply() error {
 	}
 
 	l2tpRuntimeChanged := false
+	mssClamp := false
 	if settings.L2TPEnabled {
 		if _, err = exec.LookPath("xl2tpd"); err != nil {
 			return errors.New("未检测到 xl2tpd，请先运行项目 install.sh")
@@ -826,15 +827,18 @@ func (m *Manager) apply() error {
 		if performanceErr != nil {
 			return fmt.Errorf("读取 L2TP 性能配置失败: %w", performanceErr)
 		}
-		pppOptions, optionsErr := buildPPPOptionsWithMTU(performance.MTU, performance.MRU)
+		pppOptions, optionsErr := buildPPPOptionsWithMTU(performance.effective(settings.L2TPIPsecEnabled))
 		if optionsErr != nil {
 			return optionsErr
 		}
-		pppChanged, writeErr := writeManagedFileIfChanged("/etc/ppp/options.xl2tpd", pppOptions, 0600)
+		_, writeErr = writeManagedFileIfChanged("/etc/ppp/options.xl2tpd", pppOptions, 0600)
 		if writeErr != nil {
 			return writeErr
 		}
-		l2tpRuntimeChanged = xl2tpdChanged || pppChanged
+		// xl2tpd starts a fresh pppd for each call. A change to its option
+		// file takes effect on reconnect, without terminating other sessions.
+		l2tpRuntimeChanged = xl2tpdChanged
+		mssClamp = performance.MSSClamp
 		if err = validatePPPOptions(); err != nil {
 			return err
 		}
@@ -934,6 +938,9 @@ func (m *Manager) apply() error {
 		ipsecEnabled, settings.IKEv2Enabled, ikev2CustomPort, settings.L2TPEnabled,
 		settings.L2TPEnabled && settings.L2TPIPsecEnabled, l2tpPort,
 	)
+	if settings.L2TPEnabled {
+		firewallConfig += fmt.Sprintf("L2TP_MSS_DESIRED=%t\n", mssClamp)
+	}
 	firewallChanged, err := writeManagedFileIfChanged("/etc/x-ui/vpn-ui-firewall.env", firewallConfig, 0600)
 	if err != nil {
 		return err

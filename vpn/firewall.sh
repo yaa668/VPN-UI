@@ -21,6 +21,8 @@ L2TP_ENABLED="false"
 L2TP_IPSEC_ENABLED="false"
 L2TP_PORT="0"
 L2TP_MSS_CLAMP="true"
+MSS_ONLY=false
+if [[ "${1:-}" == "--mss-only" ]]; then MSS_ONLY=true; fi
 CONFIG_FILE="${VPN_UI_FIREWALL_CONFIG:-/etc/x-ui/vpn-ui-firewall.env}"
 
 if [[ -r "$CONFIG_FILE" ]]; then
@@ -38,11 +40,22 @@ fi
 
 L2TP_PERFORMANCE_CONFIG="${VPN_UI_L2TP_PERFORMANCE_CONFIG:-/etc/x-ui/vpn-ui-l2tp-performance.env}"
 if [[ -r "$L2TP_PERFORMANCE_CONFIG" ]]; then
-  while IFS='=' read -r key value; do
-    case "$key" in
-      L2TP_MSS_CLAMP) [[ "$value" == "false" ]] && L2TP_MSS_CLAMP="false" || L2TP_MSS_CLAMP="true" ;;
-    esac
-  done < "$L2TP_PERFORMANCE_CONFIG"
+  # Keep whitespace, case, CRLF and boolean semantics aligned with Go.
+  L2TP_MSS_CLAMP="$(awk -F= '
+    { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1) }
+    $1=="L2TP_MSS_CLAMP" {
+      if (seen++ || NF!=2) exit 2
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)
+      val=tolower($2)
+      if (val ~ /^(false|0|no|off)$/) disabled=1
+      else if (val !~ /^(true|1|yes|on)$/) exit 2
+    }
+    END {print (disabled ? "false" : "true")}
+  ' "$L2TP_PERFORMANCE_CONFIG")" || {
+    echo "Invalid L2TP_MSS_CLAMP in $L2TP_PERFORMANCE_CONFIG" >&2
+    if "$MSS_ONLY"; then exit 1; fi
+    L2TP_MSS_CLAMP=true
+  }
 fi
 
 if (( L2TP_PORT < 0 || L2TP_PORT > 65535 )); then
@@ -89,7 +102,7 @@ ensure_table_jump() {
   local chain="$3"
   "$IPTABLES" -t "$table" -N "$chain" 2>/dev/null || true
   "$IPTABLES" -t "$table" -C "$parent" -j "$chain" 2>/dev/null ||
-    "$IPTABLES" -t "$table" -I "$parent" 1 -j "$chain"
+    "$IPTABLES" -t "$table" -I "$parent" 1 -j "$chain" || return 1
   "$IPTABLES" -t "$table" -F "$chain"
 }
 
@@ -103,14 +116,13 @@ remove_table_jump() {
   "$IPTABLES" -t "$table" -F "$chain" 2>/dev/null || true
 }
 
-apply_sysctl_if_present() {
-  local key="$1"
-  local value="$2"
-  if "$SYSCTL" -n "$key" >/dev/null 2>&1; then
-    "$SYSCTL" -q -w "$key=$value" ||
-      echo "Warning: unable to apply $key=$value" >&2
-  fi
-}
+if ! "$MSS_ONLY"; then
+# Prepare the kernel path before xl2tpd probes at boot, including on hosts
+# that already expose /dev/ppp. Never force a working userspace tunnel down.
+if [[ "$L2TP_ENABLED" == true && ! -d /sys/module/l2tp_ppp && "$CONFIG_FILE" == /etc/x-ui/vpn-ui-firewall.env ]]; then
+  modprobe l2tp_ppp 2>/dev/null || modprobe pppol2tp 2>/dev/null ||
+    echo "L2TP: check kernel support with l2tp-performance.sh status" >&2
+fi
 
 # INPUT rules are isolated from administrator-managed firewall chains.
 ensure_jump INPUT VPN-UI-INPUT
@@ -164,6 +176,8 @@ fi
 
 "$IPTABLES" -A VPN-UI-FORWARD -j RETURN
 
+fi
+
 # TCP MSS clamping is isolated to L2TP PPP traffic. It never matches the
 # IKEv2 client subnet or administrator-managed forwarding chains.
 install_l2tp_mss_rules() {
@@ -173,29 +187,21 @@ install_l2tp_mss_rules() {
 }
 
 if [[ "$L2TP_ENABLED" == "true" && "$L2TP_MSS_CLAMP" == "true" ]]; then
-  ensure_table_jump mangle FORWARD VPN-UI-L2TP-MSS
-  if ! install_l2tp_mss_rules; then
+  if ! ensure_table_jump mangle FORWARD VPN-UI-L2TP-MSS || ! install_l2tp_mss_rules; then
     # MSS clamping is an optional optimization. A kernel without TCPMSS must
     # not prevent the remaining L2TP forwarding/NAT rules from being applied.
     echo "Warning: TCPMSS target unavailable; continuing without L2TP MSS clamping." >&2
     remove_table_jump mangle FORWARD VPN-UI-L2TP-MSS
+    if "$MSS_ONLY"; then exit 1; fi
   fi
 else
   remove_table_jump mangle FORWARD VPN-UI-L2TP-MSS
 fi
 
-# Moderate UDP/socket queue tuning for L2TP. These values cap buffering rather
-# than reserving memory and are applied only while L2TP is enabled.
-if [[ "$L2TP_ENABLED" == "true" ]]; then
-  apply_sysctl_if_present net.core.rmem_default 262144
-  apply_sysctl_if_present net.core.wmem_default 262144
-  apply_sysctl_if_present net.core.rmem_max 16777216
-  apply_sysctl_if_present net.core.wmem_max 16777216
-  apply_sysctl_if_present net.core.netdev_max_backlog 4096
-  apply_sysctl_if_present net.ipv4.udp_rmem_min 8192
-  apply_sysctl_if_present net.ipv4.udp_wmem_min 8192
-fi
+if "$MSS_ONLY"; then exit 0; fi
 
+# Do not overwrite host socket defaults or backlog limits. The optional
+# l2tp-buffer experiment is restricted to individual xl2tpd UDP sockets.
 # hwdsl2's forwarding prerequisites, persisted by /etc/sysctl.d/99-vpn-ui.conf.
 "$SYSCTL" -q -w net.ipv4.ip_forward=1
 "$SYSCTL" -q -w net.ipv4.conf.all.rp_filter=0
