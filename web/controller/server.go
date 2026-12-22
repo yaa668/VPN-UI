@@ -3,7 +3,7 @@ package controller
 import (
 	"github.com/gin-gonic/gin"
 	"time"
-	"x-ui/web/global"
+	"sync"
 	"x-ui/web/service"
 )
 
@@ -13,18 +13,15 @@ type ServerController struct {
 	serverService service.ServerService
 
 	lastStatus        *service.Status
-	lastGetStatusTime time.Time
+	statusMu sync.Mutex
 
 	lastVersions        []string
 	lastGetVersionsTime time.Time
 }
 
 func NewServerController(g *gin.RouterGroup) *ServerController {
-	a := &ServerController{
-		lastGetStatusTime: time.Now(),
-	}
+	a := &ServerController{}
 	a.initRouter(g)
-	a.startTask()
 	return a
 }
 
@@ -37,26 +34,19 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/installXray/:version", a.installXray)
 }
 
-func (a *ServerController) refreshStatus() {
-	a.lastStatus = a.serverService.GetStatus(a.lastStatus)
-}
-
-func (a *ServerController) startTask() {
-	webServer := global.GetWebServer()
-	c := webServer.GetCron()
-	c.AddFunc("@every 2s", func() {
-		now := time.Now()
-		if now.Sub(a.lastGetStatusTime) > time.Minute*3 {
-			return
-		}
-		a.refreshStatus()
-	})
+// Only authenticated dashboard requests can initiate a refresh. Published
+// snapshots are immutable, including while another request refreshes them.
+func (a *ServerController) snapshot() *service.Status {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	if a.lastStatus == nil || time.Since(a.lastStatus.T) >= 5*time.Second {
+		a.lastStatus = a.serverService.GetStatus(a.lastStatus)
+	}
+	return a.lastStatus
 }
 
 func (a *ServerController) status(c *gin.Context) {
-	a.lastGetStatusTime = time.Now()
-
-	jsonObj(c, a.lastStatus, nil)
+	jsonObj(c, a.snapshot(), nil)
 }
 
 func (a *ServerController) getXrayVersion(c *gin.Context) {

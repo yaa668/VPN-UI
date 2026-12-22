@@ -18,6 +18,7 @@ import (
 	"x-ui/util/common"
 	"x-ui/web/controller"
 	"x-ui/web/job"
+	"x-ui/vpn"
 	"x-ui/web/network"
 	"x-ui/web/service"
 
@@ -288,16 +289,8 @@ func (s *Server) startTask() {
 	// 每 30 秒检查一次 xray 是否在运行
 	s.cron.AddJob("@every 30s", job.NewCheckXrayRunningJob())
 
-	go func() {
-		time.Sleep(time.Second * 5)
-		// 每 10 秒统计一次流量，首次启动延迟 5 秒，与重启 xray 的时间错开
-		s.cron.AddJob("@every 10s", job.NewXrayTrafficJob())
-		// 每 10 秒采集一次 VPN 转发规则计数并累计到入站流量。
-		s.cron.AddJob("@every 10s", job.NewVPNTrafficJob())
-	}()
-
-	// 每 30 秒检查一次 inbound 流量超出和到期的情况
-	s.cron.AddJob("@every 30s", job.NewCheckInboundJob())
+	// One scheduler for both collectors. Check limits only after accounting.
+	s.cron.AddJob("@every 10s", job.NewTrafficJob())
 	// 每一天提示一次流量情况,上海时间8点30
 	var entry cron.EntryID
 	isTgbotenabled, err := s.settingService.GetTgbotenabled()
@@ -330,7 +323,7 @@ func (s *Server) Start() (err error) {
 	if err != nil {
 		return err
 	}
-	s.cron = cron.New(cron.WithLocation(loc), cron.WithSeconds())
+	s.cron = cron.New(cron.WithLocation(loc), cron.WithSeconds(), cron.WithChain(cron.SkipIfStillRunning(cron.DiscardLogger)))
 	s.cron.Start()
 
 	engine, err := s.initRouter()
@@ -394,9 +387,17 @@ func (s *Server) Start() (err error) {
 
 func (s *Server) Stop() error {
 	s.cancel()
-	s.xrayService.StopXray()
 	if s.cron != nil {
-		s.cron.Stop()
+		stopped := s.cron.Stop()
+		select {
+		case <-stopped.Done():
+		case <-time.After(8*time.Second):
+			logger.Warning("timeout waiting for scheduled jobs to exit")
+		}
+	}
+	s.xrayService.StopXray()
+	if err := vpn.NewManager().CollectInboundTraffic(); err != nil {
+		logger.Warning("final VPN traffic sample:", err)
 	}
 	var err1 error
 	var err2 error

@@ -28,41 +28,14 @@ func TestInboundIsVPNProtocol(t *testing.T) {
 }
 
 
-func TestGenXrayInboundConfigAddsStableStatsIdentityWithoutMutatingStoredSettings(t *testing.T) {
-	tests := []struct {
-		name     string
-		protocol Protocol
-		settings string
-		wantPath string
-	}{
-		{name: "VMess", protocol: VMess, settings: `{"clients":[{"id":"uuid","alterId":0}]}`, wantPath: "clients"},
-		{name: "VLESS", protocol: VLESS, settings: `{"clients":[{"id":"uuid","flow":""}]}`, wantPath: "clients"},
-		{name: "Trojan", protocol: Trojan, settings: `{"clients":[{"password":"secret","flow":""}]}`, wantPath: "clients"},
-		{name: "Shadowsocks", protocol: Shadowsocks, settings: `{"method":"aes-256-gcm","password":"secret","network":"tcp,udp"}`, wantPath: ""},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			inbound := &Inbound{Id: 7, Port: 443, Protocol: test.protocol, Settings: test.settings, Tag: "test"}
-			config := inbound.GenXrayInboundConfig()
-			if inbound.Settings != test.settings {
-				t.Fatal("runtime stats identity must not mutate the stored inbound settings")
+func TestNoImplicitUserStatsIdentity(t *testing.T) {
+	for _, proto := range []Protocol{VMess, VLESS, Trojan, Shadowsocks, Http, Dokodemo, "socks", "mtproto"} {
+		for _, raw := range []string{`{"clients":[{"id":"uuid"}]}`, `{"network":"tcp,udp"}`} {
+			inbound := &Inbound{Protocol: proto, Settings: raw}
+			if string(inbound.GenXrayInboundConfig().Settings) != raw {
+				t.Fatalf("%s changed user settings", proto)
 			}
-			var settings map[string]interface{}
-			if err := json.Unmarshal(config.Settings, &settings); err != nil {
-				t.Fatal(err)
-			}
-			if test.wantPath == "" {
-				if settings["email"] != "vpnui-inbound-7-client-0@local" {
-					t.Fatalf("generated shadowsocks email = %#v", settings["email"])
-				}
-				return
-			}
-			clients := settings[test.wantPath].([]interface{})
-			user := clients[0].(map[string]interface{})
-			if user["email"] != "vpnui-inbound-7-client-0@local" {
-				t.Fatalf("generated %s email = %#v", test.name, user["email"])
-			}
-		})
+		}
 	}
 }
 

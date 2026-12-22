@@ -14,6 +14,7 @@ func TestFirewallAddsMSSClampOnlyForL2TPPPP(t *testing.T) {
 			"-t mangle -A VPN-UI-L2TP-MSS -i ppp+ -o eth0 -s 10.10.0.0/24",
 			"-t mangle -A VPN-UI-L2TP-MSS -i eth0 -o ppp+ -d 10.10.0.0/24",
 			"-j TCPMSS --clamp-mss-to-pmtu",
+			"-w 2 -t mangle -I FORWARD 1 -p tcp --tcp-flags SYN,RST SYN -j VPN-UI-L2TP-MSS",
 		} {
 			if !strings.Contains(log, want) {
 				t.Errorf("firewall command log missing %q", want)

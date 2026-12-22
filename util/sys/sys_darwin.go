@@ -21,3 +21,13 @@ func GetUDPCount() (int, error) {
 	}
 	return len(stats), nil
 }
+
+func DefaultInterface() string {
+	stats, _ := net.IOCounters(true)
+	for _, nic := range stats {
+		if nic.Name != "lo0" && nic.BytesSent > 0 {
+			return nic.Name
+		}
+	}
+	return ""
+}

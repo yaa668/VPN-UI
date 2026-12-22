@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
+	"time"
 	"strconv"
 	"strings"
 
@@ -66,7 +66,7 @@ func TuneL2TPBuffer() error {
 	if port < 1 || port > 65535 || !strings.Contains("\n"+string(fw), "\nL2TP_ENABLED=true\n") {
 		return errors.New("L2TP 未启用或端口无效")
 	}
-	raw, err := exec.Command("systemctl", "show", "-p", "MainPID", "--value", "xl2tpd.service").Output()
+	raw, err := runCommand(5*time.Second, "systemctl", "show", "-p", "MainPID", "--value", "xl2tpd.service")
 	if err != nil {
 		return err
 	}

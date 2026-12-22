@@ -3,11 +3,17 @@ Description=VPN-UI VPN forwarding and NAT rules
 After=network-online.target
 Wants=network-online.target
 Before=ipsec.service xl2tpd.service
+StartLimitIntervalSec=180
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/x-ui/vpn/firewall.sh
+RuntimeDirectory=vpn-ui-fw
+ExecStart=/usr/local/x-ui/vpn/firewall.sh --boot
 RemainAfterExit=yes
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=40s
 
 [Install]
 WantedBy=multi-user.target

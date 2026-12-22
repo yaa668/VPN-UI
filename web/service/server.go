@@ -17,12 +17,9 @@ import (
 	"os"
 	"runtime"
 	"time"
-	"x-ui/database"
-	"x-ui/database/model"
 	"x-ui/logger"
 	"x-ui/util/sys"
 	"x-ui/xray"
-	"x-ui/vpn"
 )
 
 type ProcessState string
@@ -57,8 +54,8 @@ type Status struct {
 	Loads    []float64 `json:"loads"`
 	TcpCount int       `json:"tcpCount"`
 	UdpCount int       `json:"udpCount"`
-	OnlineUsers   int `json:"onlineUsers"`
-	OnlineDevices int `json:"onlineDevices"`
+	wan string
+	countedAt time.Time
 	NetIO    struct {
 		Up   uint64 `json:"up"`
 		Down uint64 `json:"down"`
@@ -75,57 +72,40 @@ type Release struct {
 
 type ServerService struct {
 	xrayService   XrayService
-	onlineTracker xray.OnlineUserTracker
 }
 
-func (s *ServerService) getXrayOnlineStats() (int, int) {
-	if !s.xrayService.IsXrayRunning() {
-		return 0, 0
-	}
-
-	var onlineUsers int
-	if samples, err := s.xrayService.GetXrayUserTraffic(); err == nil {
-		// Xray exposes cumulative traffic, not an online-session API. Treat
-		// accounts with traffic in the last 60 seconds as active.
-		onlineUsers = s.onlineTracker.Update(samples, time.Now(), 60*time.Second)
-	} else {
-		logger.Debug("get Xray user traffic for online stats failed:", err)
-		onlineUsers = s.onlineTracker.Update(nil, time.Now(), 60*time.Second)
-	}
-
-	var inbounds []model.Inbound
-	if err := database.GetDB().Where("enable = ?", true).Find(&inbounds).Error; err != nil {
-		logger.Warning("get enabled Xray inbounds for online stats failed:", err)
-		return onlineUsers, 0
-	}
-
-	endpoints := make([]xray.InboundEndpoint, 0, len(inbounds))
-	for _, inbound := range inbounds {
-		if inbound.IsVPNProtocol() || inbound.Port < 1 || inbound.Port > 65535 {
+// Select just the default egress interface. PPP and loopback traffic would
+// otherwise be counted again. Treat interface changes and resets as a baseline.
+func updateWAN(status, previous *Status, iface string, stats []net.IOCountersStat) {
+	for _, nic := range stats {
+		if nic.Name != iface || iface == "" {
 			continue
 		}
-		endpoints = append(endpoints, xray.InboundEndpoint{
-			Port: inbound.Port, Protocol: string(inbound.Protocol),
-		})
+		status.wan = iface
+		status.NetTraffic.Sent = nic.BytesSent
+		status.NetTraffic.Recv = nic.BytesRecv
+		if previous == nil || previous.wan != iface {
+			return
+		}
+		elapsed := status.T.Sub(previous.T)
+		if elapsed <= 0 || elapsed > 20*time.Second {
+			return
+		}
+		if nic.BytesSent >= previous.NetTraffic.Sent {
+			status.NetIO.Up = uint64(float64(nic.BytesSent-previous.NetTraffic.Sent) / elapsed.Seconds())
+		}
+		if nic.BytesRecv >= previous.NetTraffic.Recv {
+			status.NetIO.Down = uint64(float64(nic.BytesRecv-previous.NetTraffic.Recv) / elapsed.Seconds())
+		}
+		return
 	}
-
-	activeByPort := xray.GetActiveClientIPs(endpoints)
-	onlineDevices := xray.CountDistinctClientIPs(activeByPort)
-
-	// SOCKS, HTTP and Dokodemo-door do not expose per-account Xray email
-	// counters on the inbound side. For these protocols, unique active client
-	// IPs are the only server-side approximation available.
-	ipIdentifiedProtocols := map[string]bool{
-		"socks": true, "http": true, "dokodemo-door": true, "mtproto": true,
-	}
-	onlineUsers += xray.CountDistinctClientIPsForProtocols(endpoints, activeByPort, ipIdentifiedProtocols)
-	return onlineUsers, onlineDevices
 }
 
 func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	now := time.Now()
 	status := &Status{
 		T: now,
+		Loads: []float64{0, 0, 0},
 	}
 
 	percents, err := cpu.Percent(0, false)
@@ -173,40 +153,30 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 		status.Loads = []float64{avgState.Load1, avgState.Load5, avgState.Load15}
 	}
 
-	ioStats, err := net.IOCounters(false)
+	ioStats, err := net.IOCounters(true)
 	if err != nil {
 		logger.Warning("get io counters failed:", err)
-	} else if len(ioStats) > 0 {
-		ioStat := ioStats[0]
-		status.NetTraffic.Sent = ioStat.BytesSent
-		status.NetTraffic.Recv = ioStat.BytesRecv
-
-		if lastStatus != nil {
-			duration := now.Sub(lastStatus.T)
-			seconds := float64(duration) / float64(time.Second)
-			up := uint64(float64(status.NetTraffic.Sent-lastStatus.NetTraffic.Sent) / seconds)
-			down := uint64(float64(status.NetTraffic.Recv-lastStatus.NetTraffic.Recv) / seconds)
-			status.NetIO.Up = up
-			status.NetIO.Down = down
-		}
 	} else {
-		logger.Warning("can not find io counters")
+		updateWAN(status, lastStatus, sys.DefaultInterface(), ioStats)
 	}
 
-	status.TcpCount, err = sys.GetTCPCount()
-	if err != nil {
-		logger.Warning("get tcp connections failed:", err)
+	if lastStatus != nil {
+		status.TcpCount, status.UdpCount = lastStatus.TcpCount, lastStatus.UdpCount
+		status.countedAt = lastStatus.countedAt
 	}
-
-	status.UdpCount, err = sys.GetUDPCount()
-	if err != nil {
-		logger.Warning("get udp connections failed:", err)
+	if now.Sub(status.countedAt) >= 10*time.Second {
+		status.countedAt = now
+		if n, e := sys.GetTCPCount(); e == nil {
+			status.TcpCount = n
+		} else {
+			logger.Warning("get tcp connections failed:", e)
+		}
+		if n, e := sys.GetUDPCount(); e == nil {
+			status.UdpCount = n
+		} else {
+			logger.Warning("get udp connections failed:", e)
+		}
 	}
-
-	vpnOnline := vpn.NewManager().GetOnlineStats()
-	xrayOnlineUsers, xrayOnlineDevices := s.getXrayOnlineStats()
-	status.OnlineUsers = vpnOnline.Users + xrayOnlineUsers
-	status.OnlineDevices = vpnOnline.Devices + xrayOnlineDevices
 
 	if s.xrayService.IsXrayRunning() {
 		status.Xray.State = Running

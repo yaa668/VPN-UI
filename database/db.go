@@ -42,7 +42,7 @@ func initSetting() error {
 }
 
 func initVPN() error {
-	return db.AutoMigrate(&model.VPNUser{}, &model.VPNSetting{}, &model.VPNConnection{}, &model.VPNInboundCredential{})
+	return db.AutoMigrate(&model.VPNUser{}, &model.VPNSetting{}, &model.VPNInboundCredential{})
 }
 
 func InitDB(dbPath string) error {

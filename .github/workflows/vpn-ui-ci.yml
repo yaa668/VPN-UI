@@ -6,6 +6,7 @@ on:
       - feature/l2tp-hwdsl2-rebuild
       - performance/l2tp-throughput-20261214
       - performance/l2tp-runtime-20261218
+      - performance/lightweight-autostart-20261222
       - feature/all-protocol-online-stats-20261214
       - main
   pull_request:
@@ -32,17 +33,25 @@ jobs:
         run: |
           for script in quick-install.sh install.sh upgrade.sh backup.sh uninstall.sh vpn/*.sh; do bash -n "$script"; done
           bash vpn/l2tp-runtime-test.sh
+          bash vpn/lite-runtime-test.sh
       - name: Validate frontend model JavaScript
         run: |
           node --check web/assets/js/model/xray.js
           node --check web/assets/js/model/models.js
+          for page in index vpn; do
+            sed -n '/^<script>$/,/^<\/script>$/p' "web/html/xui/$page.html" | sed '1d;$d' | node --check
+          done
       - name: Format Go source
         run: |
           find . -type f -name '*.go' -not -path './.git/*' -print0 | xargs -0 gofmt -w
       - name: Test
         run: go test ./...
+      - name: Race detection for sampling and jobs
+        run: go test -race ./web/controller ./web/job ./web/service ./xray ./util/sys
+      - name: Benchmark streaming connection counters
+        run: go test -bench BenchmarkSocketCount -benchmem -benchtime=300ms ./util/sys
       - name: Build
-        run: go build -p 1 -trimpath -o dist/x-ui .
+        run: go build -o dist/x-ui .
 
   debian12-vpn-backend:
     runs-on: ubuntu-latest
