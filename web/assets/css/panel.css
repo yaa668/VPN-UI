@@ -89,7 +89,13 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
     top:12px; right:-52px; width:38px; height:38px; background:var(--surface); border-radius:9px;
     border:1px solid var(--line); box-shadow:none; color:var(--ink);
 }
-@media(min-width:768px) { .drawer-handle { display:none } }
+@media(min-width:768px) {
+    .drawer-handle { display:none }
+    #sider.ant-layout-sider {
+        flex:0 0 222px !important; width:222px !important; min-width:222px !important;
+        max-width:222px !important; transition:none;
+    }
+}
 @media(max-width:767px) {
     :root { --gutter:15px }
     #sider { display:none }
@@ -131,6 +137,10 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 }
 .theme-option[data-skin=auto] { grid-column:1/-1; flex-direction:row; padding:10px }
 [data-skin=auto] .theme-sample { width:17px; height:17px; border:1px solid var(--edge); border-radius:50%; background:linear-gradient(90deg,#fff 50%,#1d2b43 50%) }
+
+[data-skin=dark] .theme-option:not([data-skin=dark]):not([data-skin=auto]) {
+    --surface:#fff; --text:#36455d; --line:#e3e9f2; --edge:#cfd9e6;
+}
 
 /* Sign-in */
 .page-login #appearance { position:absolute; top:22px; right:clamp(16px,3vw,44px) }
@@ -246,6 +256,11 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
     .ant-modal .ant-form-inline .ant-form-item-label { text-align:left; line-height:26px; padding:0 }
     .ant-modal .ant-form-inline .ant-form-item-control-wrapper { display:block; width:100% }
     .ant-modal-body .ant-form-item-control { line-height:32px }
+    .ant-modal .ant-modal-footer {
+        position:sticky; bottom:0; z-index:2; background:var(--surface); border-radius:0 0 16px 16px;
+        padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
+    }
+    .ant-modal-body .ant-form-inline .ant-form-item-control { scroll-margin-bottom:80px }
     .ant-input,.ant-select-selection,.ant-input-number-input { font-size:16px }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -294,12 +309,14 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .resource h3 .anticon { color:var(--muted); margin-right:4px; font-size:16px; vertical-align:-.15em }
 .resource .ant-progress { margin:14px 0 12px }
 .resource .ant-progress-inner { background:none }
-.resource .ant-progress svg path:first-of-type { stroke:var(--line) }
-.resource .ant-progress-text { font-size:17px; color:var(--ink); font-weight:650; letter-spacing:-.04em }
-.resource .ant-progress svg path[stroke="#67C23A" i] { stroke:var(--accent) }
-.resource-mem .ant-progress svg path[stroke="#67C23A" i] { stroke:#14b89a }
-.resource-swap .ant-progress svg path[stroke="#67C23A" i] { stroke:#9570ed }
-.resource-disk .ant-progress svg path[stroke="#67C23A" i] { stroke:#159ecc }
+/* Ant applies inline SVG stroke styles. Override only the healthy color,
+   keeping the original warning and critical levels from the status model. */
+.resource .ant-progress-circle-trail { stroke:var(--line) !important }
+.resource-cpu { --gauge:var(--accent) }
+.resource-mem { --gauge:#14b89a }
+.resource-swap { --gauge:#9570ed }
+.resource-disk { --gauge:#159ecc }
+.resource[data-level="#67C23A" i] .ant-progress-circle-path { stroke:var(--gauge) !important }
 .metric { display:flex; align-items:center; padding:19px 22px; gap:16px }
 .metric h3,.summary-grid h3 { margin:0 0 5px; font-size:14px; font-weight:500; color:var(--muted) }
 .metric h3 .anticon { margin-left:3px; font-size:13px }
@@ -347,7 +364,7 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .summary-grid strong { font-size:clamp(16px,1.35vw,22px) }
 .up { color:var(--up) }
 .down { color:var(--down) }
-.inbound-table .ant-card-body { padding:0 }
+.inbound-table .ant-card-body { padding:0; border-radius:0 0 14px 14px; overflow:hidden }
 .inbound-table .ant-card-extra { padding:13px 0 }
 .inbound-table .ant-table-body { border-radius:0 0 14px 14px; overscroll-behavior-x:contain; scrollbar-color:var(--edge) var(--subtle) }
 .ant-table,.ant-table-placeholder,.ant-table-fixed-left table,.ant-table-fixed-right table {

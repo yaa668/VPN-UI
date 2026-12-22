@@ -73,7 +73,14 @@ with sync_playwright() as p:
  assert not t.locator('.theme-panel').is_visible()
  snap(t,'home')
  pick(t,'dark')
+ t.wait_for_timeout(360)
+ assert t.locator('#sider').bounding_box()['width']==222
  snap(t,'night')
+ assert t.locator('.ant-progress-circle-trail').first.evaluate('el=>getComputedStyle(el).stroke')=='rgb(44, 61, 86)'
+ assert t.locator('.ant-progress-circle-path').first.evaluate('el=>getComputedStyle(el).stroke')=='rgb(123, 178, 255)'
+ t.evaluate('app.status.cpu.current=95')
+ t.wait_for_timeout(620)
+ assert t.locator('.ant-progress-circle-path').first.evaluate('el=>getComputedStyle(el).stroke')=='rgb(245, 108, 108)'
  print('GAUGE',t.locator('.resource svg path').evaluate_all('els => els.map(e=>[e.getAttribute("class"),e.getAttribute("stroke"),getComputedStyle(e).stroke])'))
  t.locator('.engine-version button').last.click()
  t.wait_for_timeout(390)
@@ -113,12 +120,25 @@ with sync_playwright() as p:
  t.locator('.inbound-table .ant-btn-primary').first.click()
  t.wait_for_timeout(450)
  snap(t,'smallmodal')
+ t.locator('.ant-modal-footer .ant-btn-primary').first.scroll_into_view_if_needed()
+ assert t.locator('.ant-modal-footer .ant-btn-primary').first.is_visible()
+ t.keyboard.press('Escape')
+ t.wait_for_timeout(400)
+ t.locator('.ant-table-row td:first-child a').nth(1).click()
+ t.locator('.ant-dropdown-menu-item').filter(has_text='编辑').first.click()
+ t.wait_for_timeout(450)
+ snap(t,'l2tp')
+ assert t.locator('.ant-modal-title').filter(has_text='修改入站').first.is_visible()
  print('FORM',t.locator('.ant-modal-body').first.evaluate('el=>[el.scrollWidth,el.clientWidth]'))
  t.keyboard.press('Escape')
  for w in [360,768,1024,1440]:
   for name,skin in zip(['index','login','inbounds','vpn','setting'],['blue','dark','orange','silver','violet']):
    openpage(name,w,skin)
    print('WIDTH',w,name,t.evaluate('[document.documentElement.scrollWidth,document.querySelector(".drawer-handle")?.offsetWidth, document.getElementById("sider")?.offsetWidth]'))
+ for pref in ['blue','violet','green','silver','orange','dark']:
+  pick(t,pref)
+  assert t.evaluate('document.documentElement.dataset.skin')==pref
+ assert all(url in data for url in posts), posts
  print('CHECKS',errors)
  assert not errors
  b.close()
