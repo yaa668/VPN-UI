@@ -211,12 +211,12 @@ func libreswanID(value string) string {
 }
 
 func libreswanInstalled() bool {
-	out, err := exec.Command("ipsec", "--version").CombinedOutput()
+	out, err := runCommand(5*time.Second, "ipsec", "--version")
 	return err == nil && strings.Contains(strings.ToLower(string(out)), "libreswan")
 }
 
 func validateLibreswanConfig() error {
-	out, err := exec.Command("ipsec", "addconn", "--checkconfig").CombinedOutput()
+	out, err := runCommand(5*time.Second, "ipsec", "addconn", "--checkconfig")
 	if err != nil {
 		return fmt.Errorf("Libreswan 配置校验失败: %s: %w", strings.TrimSpace(string(out)), err)
 	}
@@ -231,7 +231,7 @@ func libreswanRereadSecretsArgs() []string {
 
 func rereadLibreswanSecrets() error {
 	args := libreswanRereadSecretsArgs()
-	out, err := exec.Command("ipsec", args...).CombinedOutput()
+	out, err := runCommand(5*time.Second, "ipsec", args...)
 	if err != nil {
 		return fmt.Errorf("重新加载 Libreswan PSK 失败（ipsec %s）: %s: %w",
 			strings.Join(args, " "), strings.TrimSpace(string(out)), err)
@@ -245,13 +245,13 @@ func validatePPPOptions() error {
 	}
 	// /dev/ppp alone does not indicate support for PPP over L2TP.
 	if _, err := os.Stat("/dev/ppp"); os.IsNotExist(err) {
-		if err := exec.Command("modprobe", "ppp_generic").Run(); err != nil {
+		if err := runQuiet(10*time.Second, "modprobe", "ppp_generic"); err != nil {
 			log.Printf("L2TP ppp_generic: %v", err)
 		}
 	}
 	if _, err := os.Stat("/sys/module/l2tp_ppp"); os.IsNotExist(err) {
-		if err := exec.Command("modprobe", "l2tp_ppp").Run(); err != nil {
-			if fallback := exec.Command("modprobe", "pppol2tp").Run(); fallback != nil {
+		if err := runQuiet(10*time.Second, "modprobe", "l2tp_ppp"); err != nil {
+			if fallback := runQuiet(10*time.Second, "modprobe", "pppol2tp"); fallback != nil {
 				log.Printf("L2TP kernel module unavailable or built-in (%v, %v), verify xl2tpd session mode", err, fallback)
 			}
 		}
@@ -265,7 +265,7 @@ func validatePPPOptions() error {
 	// must not reject a valid options file just because it is being validated
 	// before the generated chap-secrets file is available. "noauth" is an
 	// invocation-only override; it is NOT written to options.xl2tpd.
-	out, err := exec.Command("pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd", "noauth").CombinedOutput()
+	out, err := runCommand(5*time.Second, "pppd", "dryrun", "notty", "file", "/etc/ppp/options.xl2tpd", "noauth")
 	if err != nil {
 		return fmt.Errorf("PPP 配置校验失败: %s: %w", strings.TrimSpace(string(out)), err)
 	}
@@ -273,7 +273,7 @@ func validatePPPOptions() error {
 }
 
 func detectWANInterface() string {
-	out, err := exec.Command("ip", "-4", "route", "show", "default").CombinedOutput()
+	out, err := runCommand(5*time.Second, "ip", "-4", "route", "show", "default")
 	if err != nil {
 		return ""
 	}
@@ -289,7 +289,7 @@ func detectWANInterface() string {
 }
 
 func pppInterfaceNames() []string {
-	out, err := exec.Command("ip", "-o", "-4", "addr", "show").CombinedOutput()
+	out, err := runCommand(5*time.Second, "ip", "-o", "-4", "addr", "show")
 	if err != nil {
 		return []string{}
 	}
@@ -311,7 +311,7 @@ func pppInterfaceNames() []string {
 }
 
 func ipForwardEnabled() bool {
-	out, err := exec.Command("sysctl", "-n", "net.ipv4.ip_forward").CombinedOutput()
+	out, err := runCommand(5*time.Second, "sysctl", "-n", "net.ipv4.ip_forward")
 	return err == nil && strings.TrimSpace(string(out)) == "1"
 }
 
@@ -322,7 +322,7 @@ func iptablesRuleExists(table, chain string, args ...string) bool {
 	}
 	commandArgs = append(commandArgs, "-C", chain)
 	commandArgs = append(commandArgs, args...)
-	return exec.Command("iptables", commandArgs...).Run() == nil
+	return runQuiet(10*time.Second, "iptables", commandArgs...) == nil
 }
 
 func hasPPPControlCharacters(value string) bool {

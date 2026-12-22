@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"strings"
 	"time"
 
@@ -737,18 +738,22 @@ func (m *Manager) Status() ServiceStatus {
 
 func serviceActive(units ...string) (bool, string) {
 	for _, unit := range units {
-		out, err := exec.Command("systemctl", "is-active", unit).CombinedOutput()
+		out, err := runCommand(5*time.Second, "systemctl", "is-active", unit)
 		if err == nil && strings.TrimSpace(string(out)) == "active" { return true, unit }
 	}
 	return false, ""
 }
 
+// Serialize firewall reconfiguration and its accounting snapshot.
+var runtimeMu sync.Mutex
+
 func (m *Manager) Apply() error {
+	runtimeMu.Lock()
+	defer runtimeMu.Unlock()
 	if err := m.apply(); err != nil {
 		_ = m.setSetting("vpn_last_apply_error", err.Error())
 		return err
 	}
-	m.resetTrafficCounterSnapshot()
 	_ = m.setSetting("vpn_last_apply_error", "")
 	return nil
 }
@@ -801,7 +806,7 @@ func (m *Manager) apply() error {
 		if _, err = exec.LookPath("pppd"); err != nil {
 			return errors.New("未检测到 pppd，请先运行项目 install.sh")
 		}
-		if out, enableErr := exec.Command("systemctl", "enable", "xl2tpd").CombinedOutput(); enableErr != nil {
+		if out, enableErr := runCommand(45*time.Second, "systemctl", "enable", "xl2tpd"); enableErr != nil {
 			return fmt.Errorf("启用 xl2tpd 开机启动失败: %s", strings.TrimSpace(string(out)))
 		}
 		managed, getErr := m.getSetting("l2tp_managed", "false")
@@ -892,7 +897,7 @@ func (m *Manager) apply() error {
 			return getErr
 		}
 		if managed == "true" {
-			_ = exec.Command("systemctl", "stop", "xl2tpd").Run()
+			_ = runQuiet(10*time.Second, "systemctl", "stop", "xl2tpd")
 			if err = restoreManagedFile("/etc/xl2tpd/xl2tpd.conf"); err != nil {
 				return err
 			}
@@ -904,14 +909,14 @@ func (m *Manager) apply() error {
 			}
 			wasActive, _ := m.getSetting("l2tp_was_active", "false")
 			if wasActive == "true" {
-				if out, enableErr := exec.Command("systemctl", "enable", "xl2tpd").CombinedOutput(); enableErr != nil {
+				if out, enableErr := runCommand(45*time.Second, "systemctl", "enable", "xl2tpd"); enableErr != nil {
 					return fmt.Errorf("恢复原 xl2tpd 服务开机启动失败: %s", strings.TrimSpace(string(out)))
 				}
 				if err = restartUnit("xl2tpd"); err != nil {
 					return err
 				}
 			} else {
-				_ = exec.Command("systemctl", "disable", "xl2tpd").Run()
+				_ = runQuiet(10*time.Second, "systemctl", "disable", "xl2tpd")
 			}
 			if err = m.setSetting("l2tp_managed", "false"); err != nil {
 				return err
@@ -945,14 +950,17 @@ func (m *Manager) apply() error {
 	if err != nil {
 		return err
 	}
-	if firewallChanged {
+	if active, _ := serviceActive("vpn-ui-firewall.service"); firewallChanged || !active {
+		if active {
+			if err := m.collectInboundTraffic(); err != nil {
+				// The chain may not exist on first enable. Do not block repairs.
+				fmt.Fprintln(os.Stderr, "pre-reload VPN counters:", err)
+			}
+		}
 		if err = restartUnit("vpn-ui-firewall.service"); err != nil {
 			return err
 		}
-	} else if active, _ := serviceActive("vpn-ui-firewall.service"); !active {
-		if err = restartUnit("vpn-ui-firewall.service"); err != nil {
-			return err
-		}
+		m.resetTrafficCounterSnapshot()
 	}
 
 	// Apply the L2TP daemon independently before IPsec secret reload. A failure
@@ -967,7 +975,7 @@ func (m *Manager) apply() error {
 	}
 
 	if ipsecEnabled {
-		if out, enableErr := exec.Command("systemctl", "enable", "ipsec").CombinedOutput(); enableErr != nil {
+		if out, enableErr := runCommand(45*time.Second, "systemctl", "enable", "ipsec"); enableErr != nil {
 			return fmt.Errorf("启用 Libreswan 开机启动失败: %s", strings.TrimSpace(string(out)))
 		}
 		if active, _ := serviceActive("ipsec"); !active || ipsecConfigChanged {
@@ -980,8 +988,8 @@ func (m *Manager) apply() error {
 			}
 		}
 	} else {
-		_ = exec.Command("systemctl", "stop", "ipsec").Run()
-		_ = exec.Command("systemctl", "disable", "ipsec").Run()
+		_ = runQuiet(10*time.Second, "systemctl", "stop", "ipsec")
+		_ = runQuiet(10*time.Second, "systemctl", "disable", "ipsec")
 	}
 
 	return nil
@@ -1003,7 +1011,7 @@ func quotePPPSecretField(value string) string {
 func restartUnit(units ...string) error {
 	var last error
 	for _, unit := range units {
-		out, err := exec.Command("systemctl", "restart", unit).CombinedOutput()
+		out, err := runCommand(45*time.Second, "systemctl", "restart", unit)
 		if err == nil { return nil }
 		last = fmt.Errorf("重启 %s 失败: %s", unit, strings.TrimSpace(string(out)))
 	}

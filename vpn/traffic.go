@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
+	"time"
 	"strconv"
 	"strings"
 
@@ -73,7 +73,7 @@ func parseVPNFirewallCounters(output, wanInterface string) (vpnFirewallCounters,
 	return counters, nil
 }
 
-// resetTrafficCounterSnapshot is called after Apply because the firewall
+// resetTrafficCounterSnapshot is called only when the firewall
 // script rebuilds the managed chain and clears its packet counters.
 func (m *Manager) resetTrafficCounterSnapshot() {
 	bootID, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
@@ -99,9 +99,15 @@ func trafficCounterDelta(current, previous uint64) int64 {
 // corresponding inbound totals. The last sample is persisted in the same
 // transaction, so restarts and counter resets do not repeatedly add old bytes.
 func (m *Manager) CollectInboundTraffic() error {
+	runtimeMu.Lock()
+	defer runtimeMu.Unlock()
+	return m.collectInboundTraffic()
+}
+
+func (m *Manager) collectInboundTraffic() error {
 	db := database.GetDB()
 	var inbounds []model.Inbound
-	if err := db.Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
+	if err := db.Select("id", "protocol").Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
 		return err
 	}
 	if len(inbounds) == 0 {
@@ -109,7 +115,7 @@ func (m *Manager) CollectInboundTraffic() error {
 	}
 
 	wanInterface := detectWANInterface()
-	output, err := exec.Command("iptables", "-w", "-t", "filter", "-nvx", "-L", "VPN-UI-FORWARD").CombinedOutput()
+	output, err := runCommand(4*time.Second, "iptables", "-w", "2", "-t", "filter", "-nvx", "-L", "VPN-UI-FORWARD")
 	if err != nil {
 		return fmt.Errorf("读取 VPN 防火墙流量计数失败: %s: %w", strings.TrimSpace(string(output)), err)
 	}
@@ -140,6 +146,7 @@ func (m *Manager) CollectInboundTraffic() error {
 			}
 		}
 
+		if settingErr == nil && current == previous { return nil }
 		deltas := vpnFirewallCounters{
 			L2TPUpload:   uint64(trafficCounterDelta(current.L2TPUpload, previous.L2TPUpload)),
 			L2TPDownload: uint64(trafficCounterDelta(current.L2TPDownload, previous.L2TPDownload)),

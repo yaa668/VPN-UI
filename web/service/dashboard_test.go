@@ -25,3 +25,15 @@ func TestWANOnlyAndReset(t *testing.T) {
 	data,_:=json.Marshal(fresh)
 	if !strings.Contains(string(data),"tcpCount") || !strings.Contains(string(data),"udpCount") || strings.Contains(string(data),"online") {t.Fatal(string(data))}
 }
+
+func TestDefaultDirectRoutes(t *testing.T) {
+	var config struct {
+		Outbounds []struct { Protocol string }
+		Routing struct { Rules []struct { OutboundTag string } }
+	}
+	if err:=json.Unmarshal([]byte(xrayTemplateConfig), &config); err!=nil {t.Fatal(err)}
+	if len(config.Outbounds)==0 || config.Outbounds[0].Protocol!="freedom" {t.Fatal("default direct egress missing")}
+	for _,rule:=range config.Routing.Rules {
+		if rule.OutboundTag!="api" && rule.OutboundTag!="blocked" {t.Fatal("unexpected extra outbound")}
+	}
+}

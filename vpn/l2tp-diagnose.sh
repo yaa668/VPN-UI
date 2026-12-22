@@ -36,7 +36,7 @@ show_kernel() {
 
 show_mss() {
   local rules
-  if iptables -t mangle -C FORWARD -j VPN-UI-L2TP-MSS 2>/dev/null &&
+  if iptables -w 2 -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j VPN-UI-L2TP-MSS 2>/dev/null &&
     rules="$(iptables -t mangle -S VPN-UI-L2TP-MSS 2>/dev/null)" &&
     grep -E -- '-i ppp\+ .* -j TCPMSS --clamp-mss-to-pmtu' <<<"$rules" >/dev/null &&
     grep -E -- '-o ppp\+ .* -j TCPMSS --clamp-mss-to-pmtu' <<<"$rules" >/dev/null; then

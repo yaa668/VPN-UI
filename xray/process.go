@@ -1,22 +1,19 @@
 package xray
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
-	"strings"
 	"time"
+	"sync"
 	"x-ui/util/common"
 
-	"github.com/Workiva/go-datastructures/queue"
 	statsservice "github.com/xtls/xray-core/app/stats/command"
 	"google.golang.org/grpc"
 )
@@ -64,7 +61,8 @@ type process struct {
 	apiPort int
 
 	config  *Config
-	lines   *queue.Queue
+	output  boundedOutput
+	done chan struct{}
 	exitErr error
 }
 
@@ -72,36 +70,56 @@ func newProcess(config *Config) *process {
 	return &process{
 		version: "Unknown",
 		config:  config,
-		lines:   queue.New(100),
 	}
+}
+
+// Xray writes stdout and stderr through the same bounded writer. Reading the
+// dashboard must not block waiting for output from an exited process.
+type boundedOutput struct {
+	mu sync.Mutex
+	buf [32768]byte
+	next, size int
+}
+
+func (b *boundedOutput) Write(data []byte) (int,error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := len(data)
+	if n > len(b.buf) {
+		data = data[n-len(b.buf):]
+	}
+	k := copy(b.buf[b.next:], data)
+	copy(b.buf[:],data[k:])
+	b.next = (b.next+len(data))%len(b.buf)
+	b.size += len(data)
+	if b.size > len(b.buf) { b.size = len(b.buf) }
+	return n,nil
+}
+
+func (b *boundedOutput) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.size < len(b.buf) { return string(b.buf[:b.size]) }
+	return string(b.buf[b.next:])+string(b.buf[:b.next])
 }
 
 func (p *process) IsRunning() bool {
-	if p.cmd == nil || p.cmd.Process == nil {
-		return false
+	if p.done == nil { return false }
+	select {
+	case <-p.done: return false
+	default: return true
 	}
-	if p.cmd.ProcessState == nil {
-		return true
-	}
-	return false
 }
 
 func (p *process) GetErr() error {
+	if p.IsRunning() { return nil }
 	return p.exitErr
 }
 
 func (p *process) GetResult() string {
-	if p.lines.Empty() && p.exitErr != nil {
-		return p.exitErr.Error()
-	}
-	items, _ := p.lines.TakeUntil(func(item interface{}) bool {
-		return true
-	})
-	lines := make([]string, 0, len(items))
-	for _, item := range items {
-		lines = append(lines, item.(string))
-	}
-	return strings.Join(lines, "\n")
+	result := p.output.String()
+	if err := p.GetErr(); result == "" && err != nil { return err.Error() }
+	return result
 }
 
 func (p *process) GetVersion() string {
@@ -126,7 +144,9 @@ func (p *process) refreshAPIPort() {
 }
 
 func (p *process) refreshVersion() {
-	cmd := exec.Command(GetBinaryPath(), "-version")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, GetBinaryPath(), "-version")
 	data, err := cmd.Output()
 	if err != nil {
 		p.version = "Unknown"
@@ -156,7 +176,7 @@ func (p *process) Start() (err error) {
 		return common.NewErrorf("生成 xray 配置文件失败: %v", err)
 	}
 	configPath := GetConfigPath()
-	err = os.WriteFile(configPath, data, fs.ModePerm)
+	err = os.WriteFile(configPath, data, 0600)
 	if err != nil {
 		return common.NewErrorf("写入配置文件失败: %v", err)
 	}
@@ -164,56 +184,14 @@ func (p *process) Start() (err error) {
 	cmd := exec.Command(GetBinaryPath(), "-c", configPath)
 	p.cmd = cmd
 
-	stdReader, err := cmd.StdoutPipe()
-	if err != nil {
+	cmd.Stdout, cmd.Stderr = &p.output, &p.output
+	if err = cmd.Start(); err != nil {
 		return err
 	}
-	errReader, err := cmd.StderrPipe()
-	if err != nil {
-		return err
-	}
-
+	p.done = make(chan struct{})
 	go func() {
-		defer func() {
-			common.Recover("")
-			stdReader.Close()
-		}()
-		reader := bufio.NewReaderSize(stdReader, 8192)
-		for {
-			line, _, err := reader.ReadLine()
-			if err != nil {
-				return
-			}
-			if p.lines.Len() >= 100 {
-				p.lines.Get(1)
-			}
-			p.lines.Put(string(line))
-		}
-	}()
-
-	go func() {
-		defer func() {
-			common.Recover("")
-			errReader.Close()
-		}()
-		reader := bufio.NewReaderSize(errReader, 8192)
-		for {
-			line, _, err := reader.ReadLine()
-			if err != nil {
-				return
-			}
-			if p.lines.Len() >= 100 {
-				p.lines.Get(1)
-			}
-			p.lines.Put(string(line))
-		}
-	}()
-
-	go func() {
-		err := cmd.Run()
-		if err != nil {
-			p.exitErr = err
-		}
+		p.exitErr = cmd.Wait()
+		close(p.done)
 	}()
 
 	p.refreshVersion()
@@ -227,7 +205,13 @@ func (p *process) Stop() error {
 	if !p.IsRunning() {
 		return errors.New("xray is not running")
 	}
-	return p.cmd.Process.Kill()
+	if err := p.cmd.Process.Kill(); err != nil {
+		return err
+	}
+	select {
+	case <-p.done: return nil
+	case <-time.After(3*time.Second): return errors.New("timeout waiting for xray exit")
+	}
 }
 
 func (p *process) GetTraffic(reset bool) ([]*Traffic, error) {
@@ -241,9 +225,10 @@ func (p *process) GetTraffic(reset bool) ([]*Traffic, error) {
 	defer conn.Close()
 
 	client := statsservice.NewStatsServiceClient(conn)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
 	defer cancel()
 	request := &statsservice.QueryStatsRequest{
+		Pattern: "inbound>>>",
 		Reset_: reset,
 	}
 	resp, err := client.QueryStats(ctx, request)

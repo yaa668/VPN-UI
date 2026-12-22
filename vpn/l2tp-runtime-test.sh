@@ -24,7 +24,7 @@ for b in 'true' ON 1 yes off FALSE 0 no; do
     true|ON|1|yes) [[ "$(grep -c -- '-j TCPMSS' "$LOGFILE")" == 2 ]] ;;
     *) if grep -q -- '-j TCPMSS' "$LOGFILE"; then exit 1; fi ;;
   esac
-  if grep -v '^-t mangle ' "$LOGFILE"; then exit 1; fi
+  if grep -v '^-w 2 -t mangle ' "$LOGFILE"; then exit 1; fi
 done
 printf 'L2TP_MSS_CLAMP=true\n' >"$VPN_UI_L2TP_PERFORMANCE_CONFIG"
 if UNSUPPORTED=yes bash firewall.sh --mss-only; then exit 1; fi

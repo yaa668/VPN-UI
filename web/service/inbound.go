@@ -143,31 +143,22 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) error {
 }
 
 func (s *InboundService) AddTraffic(traffics []*xray.Traffic) (err error) {
-	if len(traffics) == 0 {
+	changed := make([]*xray.Traffic, 0, len(traffics))
+	for _, t := range traffics {
+		if t != nil && t.IsInbound && (t.Up != 0 || t.Down != 0) {
+			changed = append(changed,t)
+		}
+	}
+	if len(changed) == 0 { return nil }
+	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+		for _, t := range changed {
+			if err := tx.Model(&model.Inbound{}).Where("tag = ?",t.Tag).UpdateColumns(map[string]interface{}{
+				"up": gorm.Expr("up + ?",t.Up),
+				"down": gorm.Expr("down + ?",t.Down),
+			}).Error; err!=nil { return err }
+		}
 		return nil
-	}
-	db := database.GetDB()
-	db = db.Model(model.Inbound{})
-	tx := db.Begin()
-	defer func() {
-		if err != nil {
-			tx.Rollback()
-		} else {
-			tx.Commit()
-		}
-	}()
-	for _, traffic := range traffics {
-		if traffic.IsInbound {
-			err = tx.Where("tag = ?", traffic.Tag).
-				UpdateColumn("up", gorm.Expr("up + ?", traffic.Up)).
-				UpdateColumn("down", gorm.Expr("down + ?", traffic.Down)).
-				Error
-			if err != nil {
-				return
-			}
-		}
-	}
-	return
+	})
 }
 
 func (s *InboundService) DisableInvalidInbounds() (int64, error) {
