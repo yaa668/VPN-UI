@@ -59,25 +59,25 @@
             </section>
             <h2 class="section-title">系统资源</h2>
             <section class="resource-grid">
-                <article class="resource resource-cpu">
+                <article class="resource resource-cpu" :data-level="status.cpu.color">
                     <h3><a-icon type="dashboard"></a-icon> CPU</h3>
                     <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
                                 :stroke-color="status.cpu.color" :percent="status.cpu.percent"></a-progress>
                     <div>使用率</div>
                 </article>
-                <article class="resource resource-mem">
+                <article class="resource resource-mem" :data-level="status.mem.color">
                     <h3><a-icon type="database"></a-icon> 内存</h3>
                     <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
                                 :stroke-color="status.mem.color" :percent="status.mem.percent"></a-progress>
                     <div>[[ sizeFormat(status.mem.current) ]] / [[ sizeFormat(status.mem.total) ]]</div>
                 </article>
-                <article class="resource resource-swap">
+                <article class="resource resource-swap" :data-level="status.swap.color">
                     <h3><a-icon type="swap"></a-icon> Swap</h3>
                     <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
                                 :stroke-color="status.swap.color" :percent="status.swap.percent"></a-progress>
                     <div>[[ sizeFormat(status.swap.current) ]] / [[ sizeFormat(status.swap.total) ]]</div>
                 </article>
-                <article class="resource resource-disk">
+                <article class="resource resource-disk" :data-level="status.disk.color">
                     <h3><a-icon type="hdd"></a-icon> 硬盘</h3>
                     <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
                                 :stroke-color="status.disk.color" :percent="status.disk.percent"></a-progress>
