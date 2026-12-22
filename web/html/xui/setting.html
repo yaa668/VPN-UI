@@ -1,33 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 {{template "head" .}}
-<style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-    }
-
-    .ant-col-sm-24 {
-        margin-top: 10px;
-    }
-
-    .ant-tabs-bar {
-        margin: 0;
-    }
-
-    .ant-list-item {
-        display: block;
-    }
-
-    .ant-tabs-top-bar {
-        background: white;
-    }
-</style>
-<body>
+<body class="page-setting">
 <a-layout id="app" v-cloak>
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
+        {{template "panelTop" "面板设置"}}
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="500" tip="loading">
                 <a-space direction="vertical">
@@ -37,7 +15,7 @@
                     </a-space>
                     <a-tabs default-active-key="1">
                         <a-tab-pane key="1" tab="面板配置">
-                            <a-list item-layout="horizontal" style="background: white">
+                            <a-list item-layout="horizontal">
                                 <setting-list-item type="text" title="面板监听 IP" desc="默认留空监听所有 IP，重启面板生效" v-model="allSetting.webListen"></setting-list-item>
                                 <setting-list-item type="number" title="面板监听端口" desc="重启面板生效" v-model.number="allSetting.webPort"></setting-list-item>
                                 <setting-list-item type="text" title="面板证书公钥文件路径" desc="填写一个 '/' 开头的绝对路径，重启面板生效" v-model="allSetting.webCertFile"></setting-list-item>
@@ -46,7 +24,7 @@
                             </a-list>
                         </a-tab-pane>
                         <a-tab-pane key="2" tab="用户设置">
-                            <a-form style="background: white; padding: 20px">
+                            <a-form style="padding: 20px">
                                 <a-form-item label="原用户名">
                                     <a-input v-model="user.oldUsername" style="max-width: 300px"></a-input>
                                 </a-form-item>
@@ -67,12 +45,12 @@
                             </a-form>
                         </a-tab-pane>
                         <a-tab-pane key="3" tab="xray 相关设置">
-                            <a-list item-layout="horizontal" style="background: white">
+                            <a-list item-layout="horizontal">
                                 <setting-list-item type="textarea" title="xray 配置模版" desc="以该模版为基础生成最终的 xray 配置文件，重启面板生效" v-model="allSetting.xrayTemplateConfig"></setting-list-item>
                             </a-list>
                         </a-tab-pane>
                         <a-tab-pane key="4" tab="TG提醒相关设置">
-                            <a-list item-layout="horizontal" style="background: white">
+                            <a-list item-layout="horizontal">
                                 <setting-list-item type="switch" title="启用电报机器人" desc="重启面板生效"  v-model="allSetting.tgBotEnable"></setting-list-item>
                                 <setting-list-item type="text" title="电报机器人TOKEN" desc="重启面板生效"  v-model="allSetting.tgBotToken"></setting-list-item>
                                 <setting-list-item type="number" title="电报机器人ChatId" desc="重启面板生效"  v-model.number="allSetting.tgBotChatId"></setting-list-item>
@@ -80,7 +58,7 @@
                             </a-list>
                         </a-tab-pane>
                         <a-tab-pane key="5" tab="其他设置">
-                            <a-list item-layout="horizontal" style="background: white">
+                            <a-list item-layout="horizontal">
                                 <setting-list-item type="text" title="时区" desc="定时任务按照该时区的时间运行，重启面板生效" v-model="allSetting.timeLocation"></setting-list-item>
                             </a-list>
                         </a-tab-pane>

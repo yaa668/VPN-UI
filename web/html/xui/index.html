@@ -1,167 +1,134 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 {{template "head" .}}
-<style>
-    @media (min-width: 769px) {
-        .ant-layout-content {
-            margin: 24px 16px;
-        }
-    }
-
-    .ant-col-sm-24 {
-        margin-top: 10px;
-    }
-</style>
-<body>
+<body class="page-index">
 <a-layout id="app" v-cloak>
     {{ template "commonSider" . }}
     <a-layout id="content-layout">
+        {{template "panelTop" "系统状态"}}
         <a-layout-content>
             <a-spin :spinning="spinning" :delay="200" :tip="loadingTip"/>
-            <transition name="list" appear>
-                <a-row>
-                    <a-card hoverable>
-                        <a-row>
-                            <a-col :sm="24" :md="12">
-                                <a-row>
-                                    <a-col :span="12" style="text-align: center">
-                                        <a-progress type="dashboard" status="normal"
-                                                    :stroke-color="status.cpu.color"
-                                                    :percent="status.cpu.percent"></a-progress>
-                                        <div>CPU</div>
-                                    </a-col>
-                                    <a-col :span="12" style="text-align: center">
-                                        <a-progress type="dashboard" status="normal"
-                                                    :stroke-color="status.mem.color"
-                                                    :percent="status.mem.percent"></a-progress>
-                                        <div>
-                                            内存: [[ sizeFormat(status.mem.current) ]] / [[ sizeFormat(status.mem.total) ]]
-                                        </div>
-                                    </a-col>
-                                </a-row>
-                            </a-col>
-                            <a-col :sm="24" :md="12">
-                                <a-row>
-                                    <a-col :span="12" style="text-align: center">
-                                        <a-progress type="dashboard" status="normal"
-                                                    :stroke-color="status.swap.color"
-                                                    :percent="status.swap.percent"></a-progress>
-                                        <div>
-                                            swap: [[ sizeFormat(status.swap.current) ]] / [[ sizeFormat(status.swap.total) ]]
-                                        </div>
-                                    </a-col>
-                                    <a-col :span="12" style="text-align: center">
-                                        <a-progress type="dashboard" status="normal"
-                                                    :stroke-color="status.disk.color"
-                                                    :percent="status.disk.percent"></a-progress>
-                                        <div>
-                                            硬盘: [[ sizeFormat(status.disk.current) ]] / [[ sizeFormat(status.disk.total) ]]
-                                        </div>
-                                    </a-col>
-                                </a-row>
-                            </a-col>
-                        </a-row>
-                    </a-card>
-                </a-row>
-            </transition>
-            <transition name="list" appear>
-                <a-row>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            xray 状态:
-                            <a-tag :color="status.xray.color">[[ status.xray.state ]]</a-tag>
-                            <a-tooltip v-if="status.xray.state === State.Error">
-                                <template slot="title">
-                                    <p v-for="line in status.xray.errorMsg.split('\n')">[[ line ]]</p>
-                                </template>
-                                <a-icon type="question-circle" theme="filled"></a-icon>
-                            </a-tooltip>
-                            <a-tag color="green" @click="openSelectV2rayVersion">[[ status.xray.version ]]</a-tag>
-                            <a-tag color="blue" @click="openSelectV2rayVersion">切换版本</a-tag>
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            运行时间:
-                            <a-tag color="#87d068">[[ formatSecond(status.uptime) ]]</a-tag>
-                            <a-tooltip>
-                                <template slot="title">
-                                    系统自启动以来的运行时间
-                                </template>
-                                <a-icon type="question-circle" theme="filled"></a-icon>
-                            </a-tooltip>
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            系统负载: [[ status.loads[0] ]] | [[ status.loads[1] ]] | [[ status.loads[2] ]]
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            TCP / UDP 连接数: [[ status.tcpCount ]] / [[ status.udpCount ]]
-                            <a-tooltip>
-                                <template slot="title">
-                                    系统 TCP 和 UDP 套接字数（IPv4 和 IPv6），每 10 秒更新
-                                </template>
-                                <a-icon type="question-circle" theme="filled"></a-icon>
-                            </a-tooltip>
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            <a-row>
-                                <a-col :span="12">
-                                    <a-icon type="arrow-up"></a-icon>
-                                    [[ sizeFormat(status.netIO.up) ]] / S
-                                    <a-tooltip>
-                                        <template slot="title">
-                                            所有网卡的总上传速度
-                                        </template>
-                                        <a-icon type="question-circle" theme="filled"></a-icon>
-                                    </a-tooltip>
-                                </a-col>
-                                <a-col :span="12">
-                                    <a-icon type="arrow-down"></a-icon>
-                                    [[ sizeFormat(status.netIO.down) ]] / S
-                                    <a-tooltip>
-                                        <template slot="title">
-                                            所有网卡的总下载速度
-                                        </template>
-                                        <a-icon type="question-circle" theme="filled"></a-icon>
-                                    </a-tooltip>
-                                </a-col>
-                            </a-row>
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            <a-row>
-                                <a-col :span="12">
-                                    <a-icon type="cloud-upload"></a-icon>
-                                    [[ sizeFormat(status.netTraffic.sent) ]]
-                                    <a-tooltip>
-                                        <template slot="title">
-                                            系统启动以来所有网卡的总上传流量
-                                        </template>
-                                        <a-icon type="question-circle" theme="filled"></a-icon>
-                                    </a-tooltip>
-                                </a-col>
-                                <a-col :span="12">
-                                    <a-icon type="cloud-download"></a-icon>
-                                    [[ sizeFormat(status.netTraffic.recv) ]]
-                                    <a-tooltip>
-                                        <template slot="title">
-                                            系统启动以来所有网卡的总下载流量
-                                        </template>
-                                        <a-icon type="question-circle" theme="filled"></a-icon>
-                                    </a-tooltip>
-                                </a-col>
-                            </a-row>
-                        </a-card>
-                    </a-col>
-                </a-row>
-            </transition>
+            <section class="service-banner" aria-label="服务概览">
+                <svg class="signal-lines" viewBox="0 0 960 156" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                    <g stroke="currentColor" stroke-width=".85">
+                        <path d="M0 109 C225 197 282 19 494 101 S788 201 960 21"/>
+                        <path d="M0 113 C225 192 282 28 494 105 S788 191 960 27"/>
+                        <path d="M0 117 C225 187 282 37 494 109 S788 181 960 33"/>
+                        <path d="M0 121 C225 182 282 46 494 113 S788 171 960 39"/>
+                        <path d="M0 125 C225 177 282 55 494 117 S788 161 960 45"/>
+                        <path d="M0 129 C225 172 282 64 494 121 S788 151 960 51"/>
+                        <path d="M0 133 C225 167 282 73 494 125 S788 141 960 57"/>
+                        <path d="M0 137 C225 162 282 82 494 129 S788 131 960 63"/>
+                        <path d="M0 141 C225 157 282 91 494 133 S788 121 960 69"/>
+                        <path d="M0 145 C225 152 282 100 494 137 S788 111 960 75"/>
+                        <path d="M0 149 C225 147 282 109 494 141 S788 101 960 81"/>
+                        <path d="M0 153 C225 142 282 118 494 145 S788 91 960 87"/>
+                        <path d="M0 157 C225 137 282 127 494 149 S788 81 960 93"/>
+                        <path d="M0 161 C225 132 282 136 494 153 S788 71 960 99"/>
+                        <path d="M0 165 C225 127 282 145 494 157 S788 61 960 105"/>
+                        <path d="M0 169 C225 122 282 154 494 161 S788 51 960 111"/>
+                        <path d="M0 173 C225 117 282 163 494 165 S788 41 960 117"/>
+                        <path d="M0 177 C225 112 282 172 494 169 S788 31 960 123"/>
+                    </g>
+                </svg>
+                <div class="engine">
+                    <div class="engine-title">Xray
+                        <span class="state-pill" :data-state="status.xray.state">[[ status.xray.state ]]</span>
+                        <a-tooltip v-if="status.xray.state === State.Error">
+                            <template slot="title">
+                                <p v-for="line in status.xray.errorMsg.split('\n')">[[ line ]]</p>
+                            </template>
+                            <a-icon type="question-circle" theme="filled"></a-icon>
+                        </a-tooltip>
+                    </div>
+                    <div class="engine-version">
+                        <button type="button" @click="openSelectV2rayVersion">[[ status.xray.version ]]</button>
+                        <button type="button" @click="openSelectV2rayVersion"><a-icon type="swap"></a-icon> 切换版本</button>
+                    </div>
+                </div>
+                <div class="service-stat">
+                    <div><a-icon type="clock-circle"></a-icon> 运行时间
+                        <a-tooltip title="系统自启动以来的运行时间"><a-icon type="question-circle"></a-icon></a-tooltip>
+                    </div>
+                    <strong>[[ formatSecond(status.uptime) ]]</strong>
+                </div>
+                <div class="service-stat">
+                    <div><a-icon type="line-chart"></a-icon> 系统负载</div>
+                    <strong>[[ status.loads[0] ]] <em>/</em> [[ status.loads[1] ]] <em>/</em> [[ status.loads[2] ]]</strong>
+                </div>
+            </section>
+            <h2 class="section-title">系统资源</h2>
+            <section class="resource-grid">
+                <article class="resource resource-cpu" :data-level="status.cpu.color">
+                    <h3><a-icon type="dashboard"></a-icon> CPU</h3>
+                    <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
+                                :stroke-color="status.cpu.color" :percent="status.cpu.percent"></a-progress>
+                    <div>使用率</div>
+                </article>
+                <article class="resource resource-mem" :data-level="status.mem.color">
+                    <h3><a-icon type="database"></a-icon> 内存</h3>
+                    <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
+                                :stroke-color="status.mem.color" :percent="status.mem.percent"></a-progress>
+                    <div>[[ sizeFormat(status.mem.current) ]] / [[ sizeFormat(status.mem.total) ]]</div>
+                </article>
+                <article class="resource resource-swap" :data-level="status.swap.color">
+                    <h3><a-icon type="swap"></a-icon> Swap</h3>
+                    <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
+                                :stroke-color="status.swap.color" :percent="status.swap.percent"></a-progress>
+                    <div>[[ sizeFormat(status.swap.current) ]] / [[ sizeFormat(status.swap.total) ]]</div>
+                </article>
+                <article class="resource resource-disk" :data-level="status.disk.color">
+                    <h3><a-icon type="hdd"></a-icon> 硬盘</h3>
+                    <a-progress type="circle" status="normal" :width="94" :stroke-width="8"
+                                :stroke-color="status.disk.color" :percent="status.disk.percent"></a-progress>
+                    <div>[[ sizeFormat(status.disk.current) ]] / [[ sizeFormat(status.disk.total) ]]</div>
+                </article>
+            </section>
+            <h2 class="section-title">网络概览</h2>
+            <section class="network-grid">
+                <article class="metric metric-up">
+                    <span class="metric-icon"><a-icon type="arrow-up"></a-icon></span>
+                    <div>
+                        <h3>实时上传 <a-tooltip title="默认出口网卡的上传速度"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ sizeFormat(status.netIO.up) ]]/s</strong>
+                    </div>
+                </article>
+                <article class="metric metric-down">
+                    <span class="metric-icon"><a-icon type="arrow-down"></a-icon></span>
+                    <div>
+                        <h3>实时下载 <a-tooltip title="默认出口网卡的下载速度"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ sizeFormat(status.netIO.down) ]]/s</strong>
+                    </div>
+                </article>
+                <article class="metric metric-tcp">
+                    <span class="metric-icon"><a-icon type="api"></a-icon></span>
+                    <div>
+                        <h3>TCP 连接数 <a-tooltip title="系统 TCP 套接字数（IPv4 和 IPv6），每 10 秒更新"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ status.tcpCount ]]</strong>
+                    </div>
+                </article>
+                <article class="metric metric-up">
+                    <span class="metric-icon"><a-icon type="cloud-upload"></a-icon></span>
+                    <div>
+                        <h3>累计上传 <a-tooltip title="系统启动以来默认出口网卡的上传流量"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ sizeFormat(status.netTraffic.sent) ]]</strong>
+                    </div>
+                </article>
+                <article class="metric metric-down">
+                    <span class="metric-icon"><a-icon type="cloud-download"></a-icon></span>
+                    <div>
+                        <h3>累计下载 <a-tooltip title="系统启动以来默认出口网卡的下载流量"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ sizeFormat(status.netTraffic.recv) ]]</strong>
+                    </div>
+                </article>
+                <article class="metric metric-udp">
+                    <span class="metric-icon"><a-icon type="share-alt"></a-icon></span>
+                    <div>
+                        <h3>UDP 连接数 <a-tooltip title="系统 UDP 套接字数（IPv4 和 IPv6），每 10 秒更新"><a-icon type="question-circle"></a-icon></a-tooltip></h3>
+                        <strong>[[ status.udpCount ]]</strong>
+                    </div>
+                </article>
+            </section>
         </a-layout-content>
     </a-layout>
     <a-modal id="version-modal" v-model="versionModal.visible" title="切换版本"

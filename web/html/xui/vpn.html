@@ -1,26 +1,16 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 {{template "head" .}}
-<style>
-    @media (min-width: 769px) { .ant-layout-content { margin: 24px 16px; } }
-    .vpn-section { margin-bottom: 16px; }
-    .vpn-muted { color: rgba(0,0,0,.45); font-size: 12px; }
-    .vpn-field { margin-bottom: 12px; }
-    .vpn-field label { display:block; margin-bottom:5px; font-weight:500; }
-    .vpn-table { width:100%; border-collapse:collapse; }
-    .vpn-table th,.vpn-table td { padding:10px 8px; border-bottom:1px solid #eee; text-align:left; }
-    .vpn-table th { color:#777; font-weight:500; white-space:nowrap; }
-    @media(max-width:768px) { .vpn-table-wrap { overflow-x:auto; } .vpn-table { min-width:760px; } }
-</style>
-<body>
+<body class="page-vpn">
 <a-layout id="app" v-cloak>
     {{template "commonSider" .}}
     <a-layout id="content-layout">
+        {{template "panelTop" "VPN 协议管理"}}
         <a-layout-content>
             <a-spin :spinning="spinning" tip="正在加载">
                 <a-row :gutter="16">
-                    <a-col :xs="24" :lg="12" class="vpn-section">
-                        <a-card title="协议服务状态" :bordered="false">
+                    <a-col :xs="24" :lg="14" class="vpn-section">
+                        <a-card class="service-health" title="协议服务状态" :bordered="false">
                             <a-row :gutter="12">
                                 <a-col :span="12">
                                     <div>Libreswan / IPsec</div>
@@ -63,33 +53,32 @@
                             <a-button style="margin-top:12px" @click="loadAll">刷新状态</a-button>
                         </a-card>
                     </a-col>
-                    <a-col :xs="24" :lg="12" class="vpn-section">
+                    <a-col :xs="24" :lg="10" class="vpn-section">
                         <a-card title="统一入站管理" :bordered="false">
                             <p>L2TP 和 IKEv2 的入站、用户名及认证密钥统一在左侧“入站列表”添加或编辑。本页仅配置 VPN 服务器地址、IKEv2 Remote ID，并查看服务状态。</p>
                             <p class="vpn-muted">L2TP 默认 UDP 1701，用户名和密码必须填写，不限制长度及字符类型；默认无需 IPsec 共享密钥。IKEv2 原生客户端使用 UDP 500/4500，PSK 和可选 IPSec 标识符在对应入站中填写；如需兼容支持自定义 IKE 端口的客户端，可额外设置 UDP 端口。</p>
                             <a-button type="primary" @click="applyConfig">重新应用 VPN 入站配置</a-button>
                         </a-card>
+                        <a-card title="服务器与客户端参数" :bordered="false" class="vpn-section">
+                            <a-row :gutter="16">
+                                <a-col :xs="24" :md="24">
+                                    <div class="vpn-field">
+                                        <label>服务器地址</label>
+                                        <a-input v-model="settings.serverHost" placeholder="例如 vpn.example.com 或服务器 IP"></a-input>
+                                    </div>
+                                </a-col>
+                                <a-col :xs="24" :md="24">
+                                    <div class="vpn-field">
+                                        <label>IKEv2 服务器标识（Remote ID）</label>
+                                        <a-input v-model="settings.serverId" placeholder="默认填写与服务器地址相同的域名或 IP"></a-input>
+                                    </div>
+                                </a-col>
+                            </a-row>
+                            <div class="vpn-muted">L2TP 用户名和密码在“入站列表”中配置。Android 原生 IKEv2/IPSec PSK 默认以服务器地址验证服务器身份，因此此处 Remote ID 建议与服务器地址保持一致；客户端 IPSec 标识符在对应入站中可选配置，留空时服务器接受任意客户端标识。旧默认值 vpn-ui-server 会在服务器地址已填写时自动迁移为服务器地址。</div>
+                            <a-button type="primary" style="margin-top:12px" @click="saveSettings">保存服务器参数</a-button>
+                        </a-card>
                     </a-col>
                 </a-row>
-
-                <a-card title="服务器与客户端参数" :bordered="false" class="vpn-section">
-                    <a-row :gutter="16">
-                        <a-col :xs="24" :md="8">
-                            <div class="vpn-field">
-                                <label>服务器地址</label>
-                                <a-input v-model="settings.serverHost" placeholder="例如 vpn.example.com 或服务器 IP"></a-input>
-                            </div>
-                        </a-col>
-                        <a-col :xs="24" :md="8">
-                            <div class="vpn-field">
-                                <label>IKEv2 服务器标识（Remote ID）</label>
-                                <a-input v-model="settings.serverId" placeholder="默认填写与服务器地址相同的域名或 IP"></a-input>
-                            </div>
-                        </a-col>
-                    </a-row>
-                    <div class="vpn-muted">L2TP 用户名和密码在“入站列表”中配置。Android 原生 IKEv2/IPSec PSK 默认以服务器地址验证服务器身份，因此此处 Remote ID 建议与服务器地址保持一致；客户端 IPSec 标识符在对应入站中可选配置，留空时服务器接受任意客户端标识。旧默认值 vpn-ui-server 会在服务器地址已填写时自动迁移为服务器地址。</div>
-                    <a-button type="primary" style="margin-top:12px" @click="saveSettings">保存服务器参数</a-button>
-                </a-card>
 
                 <a-card title="入站账号管理说明" :bordered="false" class="vpn-section">
                     <a-alert type="info" show-icon
