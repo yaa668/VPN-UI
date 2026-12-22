@@ -106,10 +106,14 @@ if [[ -n "$ADMIN_PASS" ]]; then
   [[ ${#ADMIN_PASS} -ge 6 ]] || fail "管理员密码至少需要 6 位。"
 fi
 
-HAD_DB=0
-[[ -f "$DB_FILE" ]] && HAD_DB=1
+exec 9>/run/vpn-ui-install.lock
+flock -n 9 || fail "已有安装或回滚任务在运行。"
+HAD_IPSEC=0
+if dpkg-query -W -f='${db:Status-Status}' libreswan 2>/dev/null | grep -qx installed; then
+  HAD_IPSEC=1
+fi
 PREEXISTING_XL2TPD_ACTIVE=0
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet xl2tpd 2>/dev/null; then
+if command -v systemctl >/dev/null 2>&1 && { systemctl is-active --quiet xl2tpd 2>/dev/null || systemctl is-enabled --quiet xl2tpd 2>/dev/null; }; then
   PREEXISTING_XL2TPD_ACTIVE=1
 fi
 
@@ -139,11 +143,18 @@ if (( ${#SWAN_PACKAGES[@]} > 0 )); then
   apt-get remove -y "${SWAN_PACKAGES[@]}"
 fi
 
-BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 conntrack openssl procps kmod)
+BASE_PACKAGES=(ca-certificates curl wget tar unzip libreswan xl2tpd ppp iptables iproute2 openssl procps kmod)
 if [[ "$USE_PREBUILT" -eq 0 ]]; then
   BASE_PACKAGES+=(git build-essential pkg-config golang-go)
 fi
-apt-get install -y "${BASE_PACKAGES[@]}"
+if [[ $UPGRADE == 1 ]]; then
+  apt-get install --no-upgrade -y "${BASE_PACKAGES[@]}"
+else
+  apt-get install -y "${BASE_PACKAGES[@]}"
+fi
+if [[ $HAD_IPSEC == 0 ]]; then
+  systemctl disable --now ipsec.service 2>/dev/null || true
+fi
 
 if [[ "$MIGRATED_STRONGSWAN" -eq 1 ]]; then
   # The old strongSwan snippets are backed up above. Move legacy top-level
@@ -188,15 +199,21 @@ if [[ $PREEXISTING_XL2TPD_ACTIVE -eq 0 ]]; then
 fi
 
 TMP_DIR="$(mktemp -d /tmp/vpn-ui-install.XXXXXX)"
-cleanup(){ rm -rf "$TMP_DIR"; }
+SNAPSHOT=""
+RESTORE_ON_ERROR=0
+cleanup(){
+  local status=$?
+  trap - EXIT ERR
+  if [[ $status != 0 && $RESTORE_ON_ERROR == 1 ]]; then
+    warn "升级未通过，正在恢复原程序和服务。"
+    bash "$SNAPSHOT/restore.sh" auto || warn "自动回滚未完成，请检查日志并执行 bash $SNAPSHOT/restore.sh"
+  fi
+  rm -rf "$TMP_DIR"
+  exit "$status"
+}
 trap cleanup EXIT
-
-if [[ -f "$DB_FILE" ]]; then
-  BACKUP_DIR="/root/vpn-ui-backups"
-  mkdir -p "$BACKUP_DIR"
-  cp -a "$DB_FILE" "$BACKUP_DIR/x-ui.db.$(date +%Y%m%d-%H%M%S).bak"
-  log "已备份现有面板数据库。"
-fi
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 if [[ "$USE_PREBUILT" -eq 1 ]]; then
   log "使用程序包内 Linux $ARCH 预编译面板和 Xray 运行文件。"
@@ -224,10 +241,31 @@ else
 fi
 
 log "安装程序文件。"
-systemctl stop x-ui 2>/dev/null || true
+"$TMP_DIR/x-ui" -v
+if [[ -x "$INSTALL_DIR/x-ui" ]]; then
+  SNAPSHOT=$(bash "$SCRIPT_DIR/vpn/upgrade-snapshot.sh" snapshot)
+  log "需要回滚时执行 bash $SNAPSHOT/restore.sh"
+  systemctl stop x-ui.service
+  RESTORE_ON_ERROR=1
+elif systemctl is-active --quiet x-ui.service; then
+  fail "发现其他运行中的 x-ui 服务，请先核对安装路径。"
+fi
+if [[ -f "$DB_FILE" ]]; then
+  if [[ -z $SNAPSHOT ]]; then
+    mkdir -p /root/vpn-ui-backups
+    SNAPSHOT=$(mktemp -d /root/vpn-ui-backups/data-XXXXXXXX)
+  fi
+  cp -a /etc/x-ui "$SNAPSHOT/data"
+  log "已备份数据库、配置和凭据到 $SNAPSHOT/data。"
+fi
 mkdir -p "$INSTALL_DIR/bin" /etc/x-ui
 install -m 0755 "$TMP_DIR/x-ui" "$INSTALL_DIR/x-ui"
-cp -a "$RUNTIME_BIN_DIR/." "$INSTALL_DIR/bin/"
+if [[ $UPGRADE == 1 && -x "$INSTALL_DIR/bin/xray-linux-$ARCH" &&
+      -s "$INSTALL_DIR/bin/geoip.dat" && -s "$INSTALL_DIR/bin/geosite.dat" ]]; then
+  log "保留现有 Xray 内核与 Geo 数据。"
+else
+  cp -a "$RUNTIME_BIN_DIR/." "$INSTALL_DIR/bin/"
+fi
 cp -a "$SCRIPT_DIR/config" "$INSTALL_DIR/"
 cp -a "$SCRIPT_DIR/vpn" "$INSTALL_DIR/"
 install -m 0644 "$SCRIPT_DIR/x-ui.service" /etc/systemd/system/x-ui.service
@@ -290,13 +328,16 @@ net.ipv4.conf.default.accept_redirects=0
 net.ipv4.conf.all.send_redirects=0
 net.ipv4.conf.default.send_redirects=0
 SYSCTL
-sysctl --system >/dev/null
+sysctl -p /etc/sysctl.d/99-vpn-ui.conf >/dev/null
 
 systemctl daemon-reload
-systemctl enable x-ui
+systemctl enable x-ui.service
 systemctl enable vpn-ui-firewall.service
 systemctl restart vpn-ui-firewall.service
-systemctl restart x-ui
+systemctl restart x-ui.service
+bash "$INSTALL_DIR/vpn/verify-startup.sh"
+RESTORE_ON_ERROR=0
+log "面板和转发服务已设为开机启动，Xray 及已启用的 VPN 服务通过启动检查。"
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
   [[ -n "$PANEL_PORT" ]] && ufw allow "${PANEL_PORT}/tcp" >/dev/null || true

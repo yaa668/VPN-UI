@@ -45,9 +45,9 @@ jobs:
         run: |
           mkdir -p vpn-ui/dist/linux-amd64/bin vpn-ui/dist/linux-arm64/bin
           CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC=gcc \
-            go build -p 1 -trimpath -o vpn-ui/dist/linux-amd64/x-ui .
+            go build -buildvcs=false -p 1 -trimpath -o vpn-ui/dist/linux-amd64/x-ui .
           CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC=aarch64-linux-gnu-gcc \
-            go build -p 1 -trimpath -o vpn-ui/dist/linux-arm64/x-ui .
+            go build -buildvcs=false -p 1 -trimpath -o vpn-ui/dist/linux-arm64/x-ui .
 
       - name: Download matching Xray runtimes and Geo data
         run: |
