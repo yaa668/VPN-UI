@@ -250,3 +250,172 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; animation-iteration-count:1 !important }
 }
+
+/* System overview */
+.service-banner {
+    position:relative; isolation:isolate; overflow:hidden; color:white; border-radius:16px;
+    display:grid; grid-template-columns:1.2fr .9fr 1fr; align-items:center;
+    padding:30px clamp(22px,3vw,46px); gap:20px; min-height:148px;
+    background:linear-gradient(112deg,var(--deep),var(--action) 55%,var(--bright)); box-shadow:var(--shadow);
+}
+.signal-lines { position:absolute; inset:0; width:100%; height:100%; z-index:-1; opacity:.19; pointer-events:none }
+.engine-title,.engine-version { display:flex; align-items:center; gap:12px }
+.engine-title { font-size:28px; font-weight:700; line-height:1.25; letter-spacing:-.02em }
+.state-pill {
+    display:inline-flex; gap:7px; align-items:center; font-size:13px; font-weight:500;
+    padding:5px 11px; border-radius:20px; background:#07163845; letter-spacing:0;
+}
+.state-pill::before { content:""; width:8px; height:8px; border-radius:50%; background:#ffd681 }
+.state-pill[data-state=running]::before { background:#62f1bc; box-shadow:0 0 0 3px #43e7ad24 }
+.state-pill[data-state=error]::before { background:#ff8999 }
+.engine-version { margin-top:13px; font-size:14px; flex-wrap:wrap }
+.engine-version button {
+    border:0; padding:0; background:none; color:white; font:inherit; cursor:pointer; line-height:24px; border-radius:6px;
+}
+.engine-version button:last-child { padding:1px 10px; color:white; border:1px solid #ffffff59; background:#ffffff17; font-size:12px }
+.engine-version button:hover { background:#ffffff30 }
+.engine-version button:focus-visible { outline-color:white }
+.service-stat { padding-left:clamp(16px,3vw,50px); border-left:1px solid #ffffff42; font-size:14px }
+.service-stat div { color:#f3f7ff; display:flex; align-items:center; gap:7px }
+.service-stat strong { display:block; margin-top:10px; color:white; font-size:clamp(18px,1.65vw,25px); font-weight:600 }
+.service-stat em { font-style:normal; opacity:.5; font-weight:400; font-size:.8em; margin:0 3px }
+.section-title { margin:25px 0 13px; font-size:17px; font-weight:650 }
+.resource-grid,.network-grid,.summary-grid { display:grid; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.network-grid,.summary-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.resource,.metric,.summary-grid article {
+    background:var(--surface); box-shadow:var(--shadow); border:1px solid var(--line); border-radius:14px; min-width:0;
+}
+.resource {
+    display:flex; align-items:center; flex-direction:column; padding:17px 10px 19px;
+    font-size:13px; color:var(--muted); line-height:1.6; text-align:center;
+}
+.resource h3 { font-weight:600; font-size:15px; margin:0 }
+.resource h3 .anticon { color:var(--muted); margin-right:4px; font-size:16px; vertical-align:-.15em }
+.resource .ant-progress { margin:14px 0 12px }
+.resource .ant-progress-inner { background:none }
+.resource .ant-progress-circle-trail { stroke:var(--line) }
+.resource .ant-progress-text { font-size:17px; color:var(--ink); font-weight:650; letter-spacing:-.04em }
+.resource .ant-progress-circle-path[stroke="#67C23A" i] { stroke:var(--accent) }
+.resource-mem .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#14b89a }
+.resource-swap .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#9570ed }
+.resource-disk .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#159ecc }
+.metric { display:flex; align-items:center; padding:19px 22px; gap:16px }
+.metric h3,.summary-grid h3 { margin:0 0 5px; font-size:14px; font-weight:500; color:var(--muted) }
+.metric h3 .anticon { margin-left:3px; font-size:13px }
+.metric strong,.summary-grid strong { font-weight:650; font-size:clamp(19px,1.6vw,25px); line-height:1.3; letter-spacing:-.022em; overflow-wrap:anywhere }
+.metric-icon { flex:none; display:grid; place-items:center; height:44px; width:44px; border-radius:13px; font-size:22px }
+.metric-up .metric-icon { background:var(--up-bg); color:var(--up) }
+.metric-down .metric-icon { background:var(--down-bg); color:var(--down) }
+.metric-tcp .metric-icon { background:var(--purple-bg); color:var(--purple) }
+.metric-udp .metric-icon { background:var(--cyan-bg); color:var(--cyan) }
+@media(max-width:1100px) {
+    .resource-grid,.network-grid,.summary-grid { gap:12px }
+    .metric { padding:15px; gap:11px }
+    .metric-icon { height:36px; width:36px; font-size:19px }
+    .service-stat { padding-left:16px }
+}
+@media(min-width:768px) and (max-width:990px), (max-width:720px) {
+    .service-banner { padding:20px; grid-template-columns:1fr 1.25fr; gap:18px 12px }
+    .engine { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+    .engine-version { margin:0 }
+    .service-stat:nth-last-child(2) { padding:0; border:0 }
+    .resource-grid,.network-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .metric-tcp,.metric-udp { order:1 }
+}
+@media(max-width:520px) {
+    .engine-title { font-size:24px }
+    .engine-version { font-size:13px }
+    .engine-version button:last-child { padding:0 7px }
+    .engine .state-pill { font-size:12px; padding:4px 8px }
+    .service-banner { gap:16px 6px; padding:18px 16px; grid-template-columns:.84fr 1.3fr }
+    .service-stat { padding-left:12px; font-size:12px }
+    .service-stat strong { font-size:16px; margin-top:6px }
+    .service-stat em { margin:0 }
+    .section-title { margin:20px 0 12px; font-size:16px }
+    .resource { padding:13px 3px; font-size:12px }
+    .resource .ant-progress { margin:10px 0 }
+    .metric { flex-direction:column; gap:9px; align-items:flex-start; padding:14px }
+    .metric h3 { font-size:13px }
+    .metric strong { font-size:18px }
+}
+
+/* Inbound summaries and scrollable table */
+.summary-grid { margin-bottom:20px }
+.summary-grid article { padding:20px 22px }
+.summary-grid h3 .anticon { color:var(--link); margin-right:5px }
+.summary-grid strong { font-size:clamp(16px,1.35vw,22px) }
+.up { color:var(--up) }
+.down { color:var(--down) }
+.inbound-table .ant-card-body { padding:0 }
+.inbound-table .ant-card-extra { padding:13px 0 }
+.inbound-table .ant-table-body { border-radius:0 0 14px 14px; overscroll-behavior-x:contain; scrollbar-color:var(--edge) var(--subtle) }
+.ant-table,.ant-table-placeholder,.ant-table-fixed-left table,.ant-table-fixed-right table {
+    background:var(--surface); color:var(--text); border-color:var(--line);
+}
+.ant-table-thead>tr>th,.ant-table-tbody>tr>td {
+    padding:15px 7px; border-color:var(--line); word-break:normal; overflow-wrap:anywhere;
+}
+.ant-table-thead>tr>th { color:var(--muted); background:var(--subtle); font-size:13px; white-space:nowrap }
+.ant-table-tbody>tr:hover:not(.ant-table-expanded-row):not(.ant-table-row-selected)>td { background:var(--subtle) }
+.ant-table-tbody>tr>td:first-child { white-space:nowrap }
+.ant-table-tbody .ant-dropdown-link .anticon,.ant-table-tbody .ant-dropdown-trigger .anticon { font-size:10px }
+.ant-table .ant-tag { margin:2px; white-space:normal; font-size:12px; padding:1px 6px }
+.ant-table .ant-tag.protocol { padding:2px 9px; font-weight:550 }
+.protocol[data-protocol=shadowsocks] { color:var(--up); background:var(--up-bg) }
+.protocol[data-protocol=l2tp] { color:var(--good); background:var(--good-bg) }
+.protocol[data-protocol=ikev2] { color:var(--purple); background:var(--purple-bg) }
+.protocol[data-protocol=vmess] { color:var(--warn); background:var(--warn-bg) }
+.protocol[data-protocol=vless] { color:var(--cyan); background:var(--cyan-bg) }
+.protocol[data-protocol=trojan] { color:var(--bad); background:var(--bad-bg) }
+.protocol[data-protocol=socks] { color:var(--yellow); background:var(--yellow-bg) }
+.protocol[data-protocol=http] { color:var(--text); background:var(--line) }
+.traffic { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; font-size:13px }
+.traffic span { white-space:nowrap }
+
+/* Service checks and configuration */
+.vpn-section { margin-bottom:16px }
+.vpn-section .ant-card+.ant-card { margin-bottom:0 }
+.page-vpn .ant-card-body { line-height:1.8 }
+.vpn-muted { color:var(--muted); font-size:13px; line-height:1.8; overflow-wrap:anywhere }
+.vpn-field { margin-bottom:14px }
+.vpn-field label { display:block; color:var(--ink); margin-bottom:6px; font-weight:500 }
+.service-health .ant-card-body .ant-row { display:flex; flex-wrap:wrap; row-gap:12px }
+.service-health .ant-card-body .ant-col-12 { margin-top:0 !important }
+.service-health .ant-col-12 > div { padding:12px 12px 4px; background:var(--subtle); border-radius:10px 10px 0 0; color:var(--text) }
+.service-health .ant-col-12 { display:flex; flex-direction:column; align-items:stretch }
+.service-health .ant-col-12::after { content:""; background:var(--subtle); height:12px; border-radius:0 0 10px 10px }
+.service-health .ant-col-12 .ant-tag { margin:0; border-radius:0; white-space:normal; padding-left:12px; background:var(--subtle); flex:1 }
+.service-health .ant-tag::before { content:""; display:inline-block; margin-right:7px; width:7px; height:7px; background:currentColor; border-radius:50% }
+.page-setting .ant-tabs { background:var(--surface); border-radius:14px; border:1px solid var(--line); box-shadow:var(--shadow); margin-top:10px }
+.page-setting .ant-tabs-bar { padding:5px 16px 0; margin:0 }
+.page-setting .ant-list-item { display:block; padding:21px 24px !important }
+.ant-tabs-nav .ant-tabs-tab-active,.ant-tabs-nav .ant-tabs-tab:hover,.ant-tabs-nav .ant-tabs-tab:active { color:var(--link) }
+.ant-tabs-tab-prev,.ant-tabs-tab-next { color:var(--muted) }
+.ant-list-item-meta-title { font-size:15px }
+.ant-list-item-meta-description { line-height:1.7; font-size:13px }
+.page-setting textarea.ant-input { font:13px/1.65 ui-monospace,monospace; background:var(--subtle) }
+@media(max-width:1199px) {
+    .page-setting .ant-list-item-meta { margin-bottom:12px }
+    .summary-grid { grid-template-columns:1.5fr 1fr .8fr }
+    .summary-grid article { padding:16px }
+}
+@media(max-width:767px) {
+    .summary-grid { grid-template-columns:1fr 1fr; margin-bottom:15px }
+    .summary-grid article:first-child { grid-column:1/-1 }
+    .summary-grid article { padding:14px }
+    .page-setting .ant-list-item { padding:16px !important }
+    .ant-table .ant-btn-link { padding:0 5px }
+    .service-health .ant-col-12 > div { font-size:13px; padding-left:9px }
+    .service-health .ant-col-12 .ant-tag { padding-left:9px; font-size:12px }
+}
+:root[data-skin=dark] .ant-modal-body [style*="rgba(0, 0, 0, 0.45)"] { color:var(--muted) !important }
+:root[data-skin=dark] :is(.ant-calendar-date,.ant-calendar-input,.ant-calendar-time-picker-select,
+.ant-calendar-year-panel,.ant-calendar-month-panel,.ant-calendar-decade-panel,.ant-calendar-time-picker-inner,
+.ant-calendar-year-panel-year,.ant-calendar-month-panel-month,.ant-calendar-time-picker-input,.ant-calendar-input-wrap,
+.ant-calendar-time-picker-select li,.ant-calendar-header a,.ant-calendar-column-header,.ant-calendar-footer,.ant-calendar-header) {
+    background:var(--surface); color:var(--text); border-color:var(--line);
+}
+:root[data-skin=dark] :is(.ant-calendar-selected-day .ant-calendar-date,.ant-calendar-date:hover,
+.ant-calendar-time-picker-select li:hover,.ant-calendar-time-picker-select li.ant-calendar-time-picker-select-option-selected,
+.ant-calendar-month-panel-selected-cell a,.ant-calendar-year-panel-selected-cell a) { color:var(--link); background:var(--wash) }
+:root[data-skin=dark] :is(.ant-calendar-last-month-cell,.ant-calendar-next-month-btn-day) .ant-calendar-date { color:var(--muted); opacity:.6 }
