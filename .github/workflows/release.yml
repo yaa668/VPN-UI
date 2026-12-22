@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - performance/lightweight-autostart-20261222
     tags:
       - '0.*'
   workflow_dispatch:
@@ -19,7 +20,15 @@ jobs:
   build-and-release:
     name: Build universal package and publish release
     runs-on: ubuntu-24.04
+    container: debian:bookworm
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Prepare Debian 12 build environment
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git curl unzip file build-essential gcc-aarch64-linux-gnu
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -28,11 +37,6 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-
-      - name: Install ARM64 cross compiler
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
 
       - name: Download Go modules
         run: go mod download
@@ -70,6 +74,7 @@ jobs:
       - name: Assemble and verify vpn-ui.tar.gz
         run: |
           set -Eeuo pipefail
+          cp quick-install.sh docs/LITE_PROGRESS.md vpn-ui/
           cp x-ui.service vpn-ui/x-ui.service
           cp x-ui.sh vpn-ui/x-ui.sh
           cp -a config vpn-ui/
@@ -90,12 +95,17 @@ jobs:
           test -s vpn-ui/dist/linux-amd64/bin/geoip.dat
           test -s vpn-ui/dist/linux-arm64/bin/geosite.dat
           file vpn-ui/dist/linux-amd64/x-ui vpn-ui/dist/linux-arm64/x-ui
+          vpn-ui/dist/linux-amd64/x-ui -v
+          vpn-ui/dist/linux-amd64/bin/xray-linux-amd64 version
+          test -s vpn-ui/vpn/verify-startup.sh
+          echo "$GITHUB_SHA" > vpn-ui/BUILD_COMMIT
           tar -czf vpn-ui.tar.gz vpn-ui
           tar -tzf vpn-ui.tar.gz >/dev/null
           sha256sum vpn-ui.tar.gz | tee vpn-ui.tar.gz.sha256
           ls -lh vpn-ui.tar.gz vpn-ui.tar.gz.sha256
 
       - name: Publish latest or versioned release
+        if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}

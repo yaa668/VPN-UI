@@ -642,7 +642,12 @@ func (m *Manager) UseInboundManagement() error {
 
 func (m *Manager) IsInboundManagementEnabled() bool {
 	value, err := m.getSetting("vpn_inbound_mode", "false")
-	return err == nil && value == "true"
+	if err == nil && value == "true" {
+		return true
+	}
+	var n int64
+	return database.GetDB().Model(&model.Inbound{}).
+		Where("protocol IN ?", []model.Protocol{model.L2TP, model.IKEv2}).Count(&n).Error == nil && n > 0
 }
 
 func (m *Manager) SaveSettings(s Settings) error {

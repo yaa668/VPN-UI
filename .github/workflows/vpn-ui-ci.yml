@@ -42,6 +42,8 @@ jobs:
           find . -type f -name '*.go' -not -path './.git/*' -print0 | xargs -0 gofmt -w
       - name: Test
         run: go test ./...
+      - name: Race detection for sampling and jobs
+        run: go test -race ./web/controller ./web/job ./web/service ./xray ./util/sys
       - name: Benchmark streaming connection counters
         run: go test -bench BenchmarkSocketCount -benchmem -benchtime=300ms ./util/sys
       - name: Build

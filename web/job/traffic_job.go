@@ -33,7 +33,7 @@ func (j *TrafficJob) Run() {
 		Limited int
 	}
 	err:=database.GetDB().Model(&model.Inbound{}).Where("enable = ?",true).
-		Select("count(*) AS active, coalesce(sum(case when protocol IN (?,?) then 1 else 0 end),0) AS vpn_count, coalesce(max(case when total > 0 then 1 else 0 end),0) AS limited",model.L2TP,model.IKEv2).
+		Select("count(*) AS active, coalesce(sum(case when protocol IN (?,?) then 1 else 0 end),0) AS vpn_count, coalesce(max(case when total > 0 or expiry_time > 0 then 1 else 0 end),0) AS limited",model.L2TP,model.IKEv2).
 		Scan(&counts).Error
 	if err!=nil {
 		logger.Warning("traffic schedule:",err)

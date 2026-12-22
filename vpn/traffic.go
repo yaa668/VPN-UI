@@ -19,6 +19,7 @@ const vpnTrafficSnapshotKey = "vpn_inbound_traffic_snapshot_v1"
 
 type vpnFirewallCounters struct {
 	BootID        string `json:"bootId"`
+	Generation    string `json:"generation,omitempty"`
 	L2TPUpload    uint64 `json:"l2tpUpload"`
 	L2TPDownload  uint64 `json:"l2tpDownload"`
 	IKEv2Upload   uint64 `json:"ikev2Upload"`
@@ -73,11 +74,16 @@ func parseVPNFirewallCounters(output, wanInterface string) (vpnFirewallCounters,
 	return counters, nil
 }
 
+func firewallGeneration() string {
+	data, _ := os.ReadFile("/run/vpn-ui-fw/generation")
+	return strings.TrimSpace(string(data))
+}
+
 // resetTrafficCounterSnapshot is called only when the firewall
 // script rebuilds the managed chain and clears its packet counters.
 func (m *Manager) resetTrafficCounterSnapshot() {
 	bootID, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
-	snapshot, err := json.Marshal(vpnFirewallCounters{BootID: strings.TrimSpace(string(bootID))})
+	snapshot, err := json.Marshal(vpnFirewallCounters{Generation: firewallGeneration(), BootID: strings.TrimSpace(string(bootID))})
 	if err == nil {
 		_ = m.setSetting(vpnTrafficSnapshotKey, string(snapshot))
 	}
@@ -123,6 +129,7 @@ func (m *Manager) collectInboundTraffic() error {
 	if err != nil {
 		return err
 	}
+	current.Generation = firewallGeneration()
 	if bootID, readErr := os.ReadFile("/proc/sys/kernel/random/boot_id"); readErr == nil {
 		current.BootID = strings.TrimSpace(string(bootID))
 	}
@@ -141,7 +148,8 @@ func (m *Manager) collectInboundTraffic() error {
 			}
 			// Firewall counters are reset on reboot. A new boot ID means the
 			// current counters belong to a fresh counter generation.
-			if current.BootID != "" && previous.BootID != current.BootID {
+			if (current.BootID != "" && previous.BootID != current.BootID) ||
+				(current.Generation != "" && previous.Generation != current.Generation) {
 				previous = vpnFirewallCounters{}
 			}
 		}

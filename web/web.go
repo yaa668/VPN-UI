@@ -18,6 +18,7 @@ import (
 	"x-ui/util/common"
 	"x-ui/web/controller"
 	"x-ui/web/job"
+	"x-ui/vpn"
 	"x-ui/web/network"
 	"x-ui/web/service"
 
@@ -395,6 +396,9 @@ func (s *Server) Stop() error {
 		}
 	}
 	s.xrayService.StopXray()
+	if err := vpn.NewManager().CollectInboundTraffic(); err != nil {
+		logger.Warning("final VPN traffic sample:", err)
+	}
 	var err1 error
 	var err2 error
 	if s.httpServer != nil {

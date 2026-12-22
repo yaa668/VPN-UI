@@ -47,8 +47,9 @@ func runWebServer() {
 	vpnSettings, vpnSettingsErr := vpnManager.GetSettings()
 	if vpnSettingsErr != nil {
 		logger.Warning("load VPN settings on startup failed:", vpnSettingsErr)
-	} else if vpnSettings.L2TPEnabled || vpnSettings.IKEv2Enabled {
+	} else if vpnSettings.L2TPEnabled || vpnSettings.IKEv2Enabled || vpnManager.IsInboundManagementEnabled() {
 		if applyErr := vpnManager.Apply(); applyErr != nil {
+			vpnSettingsErr = applyErr
 			logger.Warning("re-apply VPN configuration on startup failed:", applyErr)
 		}
 	}
@@ -59,13 +60,26 @@ func runWebServer() {
 	global.SetWebServer(server)
 	err = server.Start()
 	if err != nil {
-		log.Println(err)
-		return
+		log.Fatal(err)
+	}
+
+	// The installer verifies this PID against systemd and checks the Xray child.
+	// A failed VPN apply stays visible without denying access to the panel.
+	if os.Getenv("RUNTIME_DIRECTORY") == "/run/vpn-ui-panel" {
+		state := "ok"
+		if vpnSettingsErr != nil {
+			state = "vpn-error"
+		}
+		ipsec := vpnSettings.IKEv2Enabled || (vpnSettings.L2TPEnabled && vpnSettings.L2TPIPsecEnabled)
+		ready := fmt.Sprintf("%d %s %t %t\n", os.Getpid(), state, vpnSettings.L2TPEnabled, ipsec)
+		if err := os.WriteFile("/run/vpn-ui-panel/ready", []byte(ready), 0600); err != nil {
+			logger.Warning("write startup status:", err)
+		}
 	}
 
 	sigCh := make(chan os.Signal, 1)
 	//信号量捕获处理
-	signal.Notify(sigCh, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGKILL)
+	signal.Notify(sigCh, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	for {
 		sig := <-sigCh
 
@@ -79,8 +93,7 @@ func runWebServer() {
 			global.SetWebServer(server)
 			err = server.Start()
 			if err != nil {
-				log.Println(err)
-				return
+				log.Fatal(err)
 			}
 		default:
 			server.Stop()

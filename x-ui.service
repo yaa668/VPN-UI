@@ -1,12 +1,19 @@
 [Unit]
-Description=x-ui Service
-After=network.target
-Wants=network.target
+Description=VPN-UI panel and Xray
+After=network-online.target vpn-ui-firewall.service
+Wants=network-online.target vpn-ui-firewall.service
+StartLimitIntervalSec=120
+StartLimitBurst=3
 
 [Service]
 Type=simple
 WorkingDirectory=/usr/local/x-ui/
+RuntimeDirectory=vpn-ui-panel
 ExecStart=/usr/local/x-ui/x-ui
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=30s
 
 [Install]
 WantedBy=multi-user.target

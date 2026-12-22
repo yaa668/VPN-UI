@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 	"x-ui/logger"
 	"x-ui/xray"
 
@@ -61,8 +62,11 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().Unix() * 1000
 	for _, inbound := range inbounds {
-		if !inbound.Enable || inbound.IsVPNProtocol() {
+		if !inbound.Enable || inbound.IsVPNProtocol() ||
+			(inbound.ExpiryTime > 0 && inbound.ExpiryTime <= now) ||
+			(inbound.Total > 0 && inbound.Up+inbound.Down >= inbound.Total) {
 			continue
 		}
 		inboundConfig := inbound.GenXrayInboundConfig()

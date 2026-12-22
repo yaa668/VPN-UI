@@ -8,7 +8,14 @@ command -v "$IPTABLES" >/dev/null 2>&1 || { echo "iptables is not installed" >&2
 command -v "$IP" >/dev/null 2>&1 || { echo "iproute2 is not installed" >&2; exit 1; }
 command -v "$SYSCTL" >/dev/null 2>&1 || { echo "sysctl is not installed" >&2; exit 1; }
 
-WAN_IF="$("$IP" -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+# DHCP can finish after network-online.target. Bound the boot wait.
+attempts=1
+if [[ "${1:-}" == "--boot" ]]; then attempts=12; fi
+for ((i=0; i<attempts; i++)); do
+  WAN_IF="$("$IP" -4 route show default 2>/dev/null | awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')" || WAN_IF=""
+  if [[ -n "$WAN_IF" ]]; then break; fi
+  if (( i+1 < attempts )); then sleep 1; fi
+done
 if [[ -z "$WAN_IF" ]]; then
   echo "Cannot determine the default IPv4 interface" >&2
   exit 1
@@ -159,6 +166,10 @@ fi
 # Forwarding rules are managed in a dedicated chain. No global FORWARD policy
 # or administrator-owned rules are flushed or replaced.
 ensure_jump FORWARD VPN-UI-FORWARD
+# Distinguish same-boot service reloads even when fresh bytes exceed the last sample.
+if [[ "${1:-}" == "--boot" ]]; then
+  cat /proc/sys/kernel/random/uuid > /run/vpn-ui-fw/generation
+fi
 "$IPTABLES" -w 2 -A VPN-UI-FORWARD -m conntrack --ctstate INVALID -j DROP
 
 if [[ "$L2TP_ENABLED" == "true" ]]; then
