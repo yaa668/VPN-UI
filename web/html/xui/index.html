@@ -68,34 +68,6 @@
                 <a-row>
                     <a-col :sm="24" :md="12">
                         <a-card hoverable>
-                            在线人数:
-                            <a-tag color="green">[[ status.onlineUsers ]]</a-tag>
-                            <a-tooltip>
-                                <template slot="title">
-                                    L2TP / IKEv2 按实时连接账号统计；VMess / VLESS / Trojan / Shadowsocks 按最近 60 秒有流量的账号统计；SOCKS / HTTP / Dokodemo-door 按活跃客户端 IP 估算
-                                </template>
-                                <a-icon type="question-circle" theme="filled"></a-icon>
-                            </a-tooltip>
-                        </a-card>
-                    </a-col>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
-                            在线设备数量:
-                            <a-tag color="blue">[[ status.onlineDevices ]]</a-tag>
-                            <a-tooltip>
-                                <template slot="title">
-                                    L2TP / IKEv2 按 PPP 会话和 Child SA 统计；Xray 协议按活跃客户端 IP 估算。同一 NAT 出口下的多台设备可能合并；反向代理未传递真实客户端 IP 时也无法准确识别，不代表硬件设备唯一标识
-                                </template>
-                                <a-icon type="question-circle" theme="filled"></a-icon>
-                            </a-tooltip>
-                        </a-card>
-                    </a-col>
-                </a-row>
-            </transition>
-            <transition name="list" appear>
-                <a-row>
-                    <a-col :sm="24" :md="12">
-                        <a-card hoverable>
                             xray 状态:
                             <a-tag :color="status.xray.color">[[ status.xray.state ]]</a-tag>
                             <a-tooltip v-if="status.xray.state === State.Error">
@@ -127,10 +99,10 @@
                     </a-col>
                     <a-col :sm="24" :md="12">
                         <a-card hoverable>
-                            tcp / udp 连接数: [[ status.tcpCount ]] / [[ status.udpCount ]]
+                            TCP / UDP 连接数: [[ status.tcpCount ]] / [[ status.udpCount ]]
                             <a-tooltip>
                                 <template slot="title">
-                                    所有网卡的总连接数
+                                    系统 TCP 和 UDP 套接字数（IPv4 和 IPv6），每 10 秒更新
                                 </template>
                                 <a-icon type="question-circle" theme="filled"></a-icon>
                             </a-tooltip>
@@ -252,8 +224,6 @@
             this.swap = new CurTotal(0, 0);
             this.tcpCount = 0;
             this.udpCount = 0;
-            this.onlineUsers = 0;
-            this.onlineDevices = 0;
             this.uptime = 0;
             this.xray = {state: State.Stop, errorMsg: "", version: "", color: ""};
 
@@ -269,8 +239,6 @@
             this.swap = new CurTotal(data.swap.current, data.swap.total);
             this.tcpCount = data.tcpCount;
             this.udpCount = data.udpCount;
-            this.onlineUsers = data.onlineUsers || 0;
-            this.onlineDevices = data.onlineDevices || 0;
             this.uptime = data.uptime;
             this.xray = data.xray;
             switch (this.xray.state) {
@@ -352,11 +320,11 @@
         async mounted() {
             while (true) {
                 try {
-                    await this.getStatus();
+                    if (!document.hidden) await this.getStatus();
                 } catch (e) {
                     console.error(e);
                 }
-                await PromiseUtil.sleep(2000);
+                await PromiseUtil.sleep(5000);
             }
         },
     });

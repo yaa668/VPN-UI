@@ -53,26 +53,3 @@ func TestTrafficCounterDeltaHandlesNormalSamplesAndCounterReset(t *testing.T) {
 		}
 	}
 }
-
-func TestParseL2TPInterfaceNames(t *testing.T) {
-	output := `8: ppp0 inet 10.10.0.1 peer 10.10.0.10/32 scope global ppp0
-9: ppp1 inet 10.10.0.1 peer 10.10.0.11/32 scope global ppp1
-10: ppp2 inet 10.10.0.1 peer 192.0.2.20/32 scope global ppp2
-11: eth0 inet 192.0.2.10/24 scope global eth0
-`
-	got := parseL2TPInterfaceNames(output)
-	want := []string{"ppp0", "ppp1"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("parseL2TPInterfaceNames() = %#v, want %#v", got, want)
-	}
-}
-
-func TestParseIKEv2TrafficStatus(t *testing.T) {
-	output := `006 #12: "vpn-ui-ikev2-psk"[1], type=ESP, add_time=123, inBytes=10, outBytes=20, id='@one'
-006 #13: "vpn-ui-ikev2-psk"[2], type=ESP, add_time=124, inBytes=30, outBytes=40, id='@two'
-006 #14: "vpn-ui-l2tp-shared"[1], type=ESP, add_time=125, inBytes=50, outBytes=60
-`
-	if got := parseIKEv2TrafficStatus(output); got != 2 {
-		t.Fatalf("parseIKEv2TrafficStatus() = %d, want 2", got)
-	}
-}

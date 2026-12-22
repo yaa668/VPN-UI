@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"strconv"
@@ -24,11 +23,6 @@ type vpnFirewallCounters struct {
 	L2TPDownload  uint64 `json:"l2tpDownload"`
 	IKEv2Upload   uint64 `json:"ikev2Upload"`
 	IKEv2Download uint64 `json:"ikev2Download"`
-}
-
-type VPNOnlineStats struct {
-	Users   int `json:"onlineUsers"`
-	Devices int `json:"onlineDevices"`
 }
 
 // parseVPNFirewallCounters reads the byte counters of the ACCEPT rules already
@@ -192,126 +186,4 @@ func (m *Manager) CollectInboundTraffic() error {
 		setting.Value = string(snapshot)
 		return tx.Save(&setting).Error
 	})
-}
-
-func parseL2TPInterfaceNames(output string) []string {
-	_, subnet, err := net.ParseCIDR(l2tpSubnet)
-	if err != nil {
-		return nil
-	}
-
-	seen := make(map[string]struct{})
-	var names []string
-	for _, line := range strings.Split(output, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 4 {
-			continue
-		}
-		name := strings.TrimSuffix(fields[1], ":")
-		if !strings.HasPrefix(name, "ppp") {
-			continue
-		}
-		for i := 0; i+1 < len(fields); i++ {
-			if fields[i] != "peer" {
-				continue
-			}
-			peerIP := strings.Split(fields[i+1], "/")[0]
-			ip := net.ParseIP(peerIP)
-			if ip == nil || !subnet.Contains(ip) {
-				continue
-			}
-			if _, exists := seen[name]; !exists {
-				seen[name] = struct{}{}
-				names = append(names, name)
-			}
-			break
-		}
-	}
-	return names
-}
-
-func parseIKEv2TrafficStatus(output string) int {
-	seen := make(map[string]struct{})
-	for _, line := range strings.Split(output, "\n") {
-		if !strings.Contains(line, `"vpn-ui-ikev2-psk"`) || !strings.Contains(line, "type=ESP") {
-			continue
-		}
-		saID := strings.TrimSpace(line)
-		for _, field := range strings.Fields(line) {
-			if strings.HasPrefix(field, "#") {
-				saID = strings.TrimSuffix(field, ":")
-				break
-			}
-		}
-		seen[saID] = struct{}{}
-	}
-	return len(seen)
-}
-
-// GetOnlineStats reports active L2TP PPP sessions and established IKEv2 Child
-// SAs. Users are deduplicated by the username configured for each active inbound.
-func (m *Manager) GetOnlineStats() VPNOnlineStats {
-	var stats VPNOnlineStats
-
-	l2tpSessions := 0
-	if output, err := exec.Command("ip", "-o", "-4", "addr", "show").CombinedOutput(); err == nil {
-		l2tpSessions = len(parseL2TPInterfaceNames(string(output)))
-	}
-
-	ikev2Sessions := 0
-	if output, err := exec.Command("ipsec", "trafficstatus").CombinedOutput(); err == nil {
-		ikev2Sessions = parseIKEv2TrafficStatus(string(output))
-	}
-
-	stats.Devices = l2tpSessions + ikev2Sessions
-	if stats.Devices == 0 {
-		return stats
-	}
-
-	activeSessions := map[model.Protocol]int{
-		model.L2TP:  l2tpSessions,
-		model.IKEv2: ikev2Sessions,
-	}
-	var inbounds []model.Inbound
-	if err := database.GetDB().Where("protocol IN ?", []string{string(model.L2TP), string(model.IKEv2)}).Find(&inbounds).Error; err != nil {
-		if l2tpSessions > 0 {
-			stats.Users++
-		}
-		if ikev2Sessions > 0 {
-			stats.Users++
-		}
-		return stats
-	}
-
-	usernames := make(map[string]struct{})
-	represented := make(map[model.Protocol]struct{})
-	for _, inbound := range inbounds {
-		if activeSessions[inbound.Protocol] == 0 {
-			continue
-		}
-		represented[inbound.Protocol] = struct{}{}
-		var credential model.VPNInboundCredential
-		if err := database.GetDB().Where("inbound_id = ?", inbound.Id).First(&credential).Error; err == nil {
-			username := strings.TrimSpace(credential.Username)
-			if username != "" {
-				usernames[username] = struct{}{}
-				continue
-			}
-		}
-		usernames[string(inbound.Protocol)] = struct{}{}
-	}
-
-	// Also count active protocols that are running in legacy mode without a
-	// corresponding unified inbound row.
-	for protocol, sessions := range activeSessions {
-		if sessions == 0 {
-			continue
-		}
-		if _, exists := represented[protocol]; !exists {
-			usernames[string(protocol)] = struct{}{}
-		}
-	}
-
-	stats.Users = len(usernames)
-	return stats
 }
