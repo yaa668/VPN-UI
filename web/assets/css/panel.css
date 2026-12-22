@@ -214,7 +214,8 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .ant-modal-body { overflow-wrap:anywhere }
 .ant-modal-body .ant-form-inline .ant-form-item { margin-bottom:8px; max-width:100% }
 .ant-modal-body .ant-form-item-control-wrapper,.ant-modal-body .ant-select,.ant-modal-body .ant-input { max-width:100% }
-.ant-modal-body .ant-form-item-control { max-width:100% }
+.ant-modal-body :is(.ant-form-item-control,.ant-calendar-picker,.ant-input-affix-wrapper,.ant-input-number,.ant-input-group-wrapper) { max-width:100% }
+.ant-modal-body .ant-tag { max-width:100%; white-space:normal; overflow-wrap:anywhere }
 .ant-modal-body h2 { font-size:15px }
 .ant-modal-close:hover { color:var(--ink) }
 .ant-modal-mask,.ant-drawer-mask { background:#08162970 }
@@ -293,12 +294,12 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .resource h3 .anticon { color:var(--muted); margin-right:4px; font-size:16px; vertical-align:-.15em }
 .resource .ant-progress { margin:14px 0 12px }
 .resource .ant-progress-inner { background:none }
-.resource .ant-progress-circle-trail { stroke:var(--line) }
+.resource .ant-progress svg path:first-of-type { stroke:var(--line) }
 .resource .ant-progress-text { font-size:17px; color:var(--ink); font-weight:650; letter-spacing:-.04em }
-.resource .ant-progress-circle-path[stroke="#67C23A" i] { stroke:var(--accent) }
-.resource-mem .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#14b89a }
-.resource-swap .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#9570ed }
-.resource-disk .ant-progress-circle-path[stroke="#67C23A" i] { stroke:#159ecc }
+.resource .ant-progress svg path[stroke="#67C23A" i] { stroke:var(--accent) }
+.resource-mem .ant-progress svg path[stroke="#67C23A" i] { stroke:#14b89a }
+.resource-swap .ant-progress svg path[stroke="#67C23A" i] { stroke:#9570ed }
+.resource-disk .ant-progress svg path[stroke="#67C23A" i] { stroke:#159ecc }
 .metric { display:flex; align-items:center; padding:19px 22px; gap:16px }
 .metric h3,.summary-grid h3 { margin:0 0 5px; font-size:14px; font-weight:500; color:var(--muted) }
 .metric h3 .anticon { margin-left:3px; font-size:13px }
