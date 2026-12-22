@@ -76,6 +76,7 @@ with sync_playwright() as p:
  t.wait_for_timeout(360)
  assert t.locator('#sider').bounding_box()['width']==222
  snap(t,'night')
+ assert t.locator('.resource .ant-progress-text').first.evaluate('el=>getComputedStyle(el).color')=='rgb(242, 246, 255)'
  assert t.locator('.ant-progress-circle-trail').first.evaluate('el=>getComputedStyle(el).stroke')=='rgb(44, 61, 86)'
  assert t.locator('.ant-progress-circle-path').first.evaluate('el=>getComputedStyle(el).stroke')=='rgb(123, 178, 255)'
  t.evaluate('app.status.cpu.current=95')
@@ -128,6 +129,7 @@ with sync_playwright() as p:
  t.locator('.ant-dropdown-menu-item').filter(has_text='编辑').first.click()
  t.wait_for_timeout(450)
  snap(t,'l2tp')
+ assert t.locator('.ant-modal .ant-alert-message').first.evaluate('el=>getComputedStyle(el).color')=='rgb(242, 246, 255)'
  assert t.locator('.ant-modal-title').filter(has_text='修改入站').first.is_visible()
  print('FORM',t.locator('.ant-modal-body').first.evaluate('el=>[el.scrollWidth,el.clientWidth]'))
  t.keyboard.press('Escape')
