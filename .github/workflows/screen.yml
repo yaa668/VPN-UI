@@ -1,0 +1,23 @@
+name: Panel browser verification
+on:
+  push:
+    branches: [qa/panel-visual-20261222]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Render panel templates and exercise the UI with fixture data
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/view
+          /tmp/view/bin/pip -q install playwright==1.51.0 pillow
+          sudo apt-get update -qq
+          sudo apt-get install -qq fonts-noto-cjk > /dev/null
+          go run .qa/render.go
+          /tmp/view/bin/python -u .qa/validate.py

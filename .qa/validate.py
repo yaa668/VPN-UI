@@ -1,0 +1,76 @@
+from pathlib import Path
+import re,os,json,sys
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
+base=Path('.qa')
+pages={'/':'login','/xui/':'index','/xui/inbounds':'inbounds','/xui/vpn':'vpn','/xui/setting':'setting'}
+def render(page,url):
+ return (base/(page+'.html')).read_text()
+def inbound(i,proto):
+ return dict(id=i,userId=1,up=325611800*i,down=1423890000*i,total=0,remark=['香港 · 主线路','移动接入','办公网络','测试节点','新加坡','备用线路','代理入口','HTTP 服务'][i-1],enable=i%4!=0,expiryTime=0,listen='',port=1000+i,protocol=proto,settings='{}',streamSettings='{"network":"tcp"}',sniffing='{}',tag='inbound-'+str(i))
+stat=dict(cpu=23.54,mem=dict(current=782625352,total=1756321000),swap=dict(current=33000000,total=4100000000),disk=dict(current=13943337000,total=40594232000),xray=dict(state='running',version='26.11.9',errorMsg=''),tcpCount=1236,udpCount=287,uptime=68886,loads=[.27,.11,.09],netIO=dict(up=2123440,down=17173968),netTraffic=dict(sent=21120897647,recv=32534986234))
+data={'/server/status':stat,'/server/getXrayVersion':['v26.11.9','v26.7.8'],'/xui/inbound/list':[inbound(i+1,proto) for i,proto in enumerate(['shadowsocks','l2tp','ikev2','vmess','vless','trojan','socks','http'])],'/xui/setting/all':dict(webListen='',webPort=2053,webBasePath='/demo/',xrayTemplateConfig='{\n "policy": {}\n}'),'/xui/vpn/api/settings/get':dict(serverHost='vpn.example.com',serverId='vpn.example.com'),'/xui/vpn/api/status':dict(l2tpEnabled=True,ipsecRequired=False,xl2tpdRequired=True,xl2tpdActive=True,wanInterface='eth0',pppDeviceReady=True,ipForwardEnabled=True,l2tpNatRequired=True,l2tpNatReady=True,forwardRulesReady=True)}
+posts=[]
+errors=[]
+def route(r):
+ path=urlsplit(r.request.url).path
+ url=path[5:]
+ if url in pages:return r.fulfill(content_type='text/html; charset=utf-8',body=render(pages[url],path))
+ if url.startswith('/assets/'):
+  f=Path('web'+url)
+  if not f.exists():f=base/f
+  return r.fulfill(path=str(f))
+ if r.request.method=='POST':
+  posts.append(url)
+  return r.fulfill(json=dict(success=True,msg='',obj=data.get(url,{})))
+ r.abort()
+def setup(p,w,h):
+ b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+ t=b.new_page(viewport=dict(width=w,height=h),locale="zh-CN")
+ t.route('**/*',route);t.on('pageerror',lambda e:errors.append(str(e)))
+ t.set_default_timeout(3000)
+ return b,t
+def visit(t,page,skin='blue'):
+ url='http://panel.local/demo'+next(u for u,v in pages.items() if v==page)
+ t.add_init_script('localStorage.setItem("vpn-ui.appearance.v1","'+skin+'")')
+ t.goto(url); t.wait_for_timeout(430)
+import io,base64
+from PIL import Image
+def snap(t,name):
+ im=Image.open(io.BytesIO(t.screenshot(full_page=True))).convert('RGB')
+ im.thumbnail((1000,1170))
+ stream=io.BytesIO()
+ im.save(stream,format='JPEG',quality=77,optimize=True)
+ enc=base64.b64encode(stream.getvalue()).decode()
+ for i in range(0,len(enc),2304):
+  print('SHOT'+name+' '+enc[i:i+2304])
+ print(name,t.evaluate('[document.documentElement.clientWidth,document.documentElement.scrollWidth,document.body.scrollHeight,document.querySelectorAll(".theme-option").length]'),errors[:3],posts[-2:])
+def pick(t,skin):
+ t.locator('.theme-trigger').click()
+ t.locator('.theme-option[data-skin='+skin+']').click()
+ assert t.evaluate("document.documentElement.dataset.preference")==skin
+with sync_playwright() as p:
+ b,t=setup(p,1366,820)
+ t.goto('http://panel.local/demo/')
+ t.wait_for_timeout(400)
+ snap(t,'login')
+ t.locator('input').first.fill('sample')
+ for skin in ['violet','orange','silver','green','dark','blue','auto']:
+  pick(t,skin)
+ assert t.locator('input').first.input_value()=='sample'
+ assert not posts
+ t.emulate_media(color_scheme='dark')
+ t.wait_for_timeout(240)
+ assert t.evaluate("document.documentElement.dataset.skin")=='dark'
+ t.reload();t.wait_for_timeout(300)
+ assert t.evaluate("document.documentElement.dataset.skin")=='dark'
+ pick(t,'blue')
+ t.goto('http://panel.local/demo/xui/')
+ t.wait_for_timeout(540)
+ t.locator('.theme-trigger').click()
+ snap(t,'picker')
+ t.keyboard.press('Escape')
+ assert not t.locator('.theme-panel').is_visible()
+ print('CHECKS',errors)
+ assert not errors
+ b.close()
