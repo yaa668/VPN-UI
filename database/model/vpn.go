@@ -29,20 +29,6 @@ type VPNSetting struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// VPNConnection stores VPN client session snapshots.
-type VPNConnection struct {
-	ID             uint       `json:"id" gorm:"primaryKey;autoIncrement"`
-	Username       string     `json:"username" gorm:"size:64;index"`
-	Protocol       string     `json:"protocol" gorm:"size:16;index"`
-	ClientIP       string     `json:"clientIp"`
-	AssignedIP     string     `json:"assignedIp"`
-	ConnectedAt    time.Time  `json:"connectedAt" gorm:"index"`
-	DisconnectedAt *time.Time `json:"disconnectedAt"`
-	UploadBytes    int64      `json:"uploadBytes" gorm:"not null;default:0"`
-	DownloadBytes  int64      `json:"downloadBytes" gorm:"not null;default:0"`
-}
-
-
 // VPNInboundCredential stores credentials configured from the inbound editor.
 // L2TP passwords and VPN PSKs are encrypted at rest; IKEv2 client identity is optional.
 type VPNInboundCredential struct {

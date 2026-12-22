@@ -288,28 +288,6 @@ func detectWANInterface() string {
 	return ""
 }
 
-func pppInterfaceNames() []string {
-	out, err := runCommand(5*time.Second, "ip", "-o", "-4", "addr", "show")
-	if err != nil {
-		return []string{}
-	}
-	seen := make(map[string]bool)
-	var result []string
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		name := strings.TrimSuffix(fields[1], ":")
-		if strings.HasPrefix(name, "ppp") && !seen[name] {
-			seen[name] = true
-			result = append(result, name)
-		}
-	}
-	sort.Strings(result)
-	return result
-}
-
 func ipForwardEnabled() bool {
 	out, err := runCommand(5*time.Second, "sysctl", "-n", "net.ipv4.ip_forward")
 	return err == nil && strings.TrimSpace(string(out)) == "1"

@@ -33,14 +33,10 @@
                             </a-row>
                             <a-row :gutter="12" style="margin-top:12px">
                                 <a-col :span="12">
-                                    <div>PPP 会话接口</div>
-                                    <a-tag :color="status.pppInterfaces && status.pppInterfaces.length ? 'green' : 'default'">[[ (status.pppInterfaces || []).join(', ') || '暂无连接' ]]</a-tag>
-                                </a-col>
-                                <a-col :span="12">
                                     <div>公网出口网卡</div>
                                     <a-tag color="blue">[[ status.wanInterface || '未检测到' ]]</a-tag>
                                 </a-col>
-                                <a-col :span="12" style="margin-top:8px">
+                                <a-col :span="12">
                                     <div>PPP 内核设备</div>
                                     <a-tag :color="status.pppDeviceReady ? 'green' : 'red'">[[ status.pppDeviceReady ? '/dev/ppp 已就绪' : '/dev/ppp 不可用' ]]</a-tag>
                                 </a-col>
@@ -63,7 +59,7 @@
                             </a-row>
                             <a-alert v-if="status.configError" type="error" show-icon style="margin-top:12px" message="VPN 入站配置读取失败" :description="status.configError"></a-alert>
                             <a-alert v-if="status.lastApplyError" type="error" show-icon style="margin-top:12px" message="最近一次 VPN 配置应用失败" :description="status.lastApplyError"></a-alert>
-                            <div class="vpn-muted" style="margin-top:12px">状态来自服务器实时检测。普通 L2TP 不启用 IPsec 时，IPsec 显示“无需启动”；未启用的协议不会标记为故障。PPP 接口代表真实 L2TP 会话；NAT 和转发链用于判断客户端数据是否具备出站条件。协议启用、停用、端口修改和删除统一在“入站列表”操作。</div>
+                            <div class="vpn-muted" style="margin-top:12px">状态来自服务器实时检测。普通 L2TP 不启用 IPsec 时，IPsec 显示“无需启动”；未启用的协议不会标记为故障。NAT 和转发链用于判断客户端数据是否具备出站条件。协议启用、停用、端口修改和删除统一在“入站列表”操作。</div>
                             <a-button style="margin-top:12px" @click="loadAll">刷新状态</a-button>
                         </a-card>
                     </a-col>
@@ -113,7 +109,7 @@
         data: {
             siderDrawer,
             spinning: false,
-            status: {l2tpEnabled:false, ikev2Enabled:false, ipsecRequired:false, xl2tpdRequired:false, l2tpNatRequired:false, ikev2NatRequired:false, ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppInterfaces:[], pppDeviceReady:false, ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false, configError:'', lastApplyError:''},
+            status: {l2tpEnabled:false, ikev2Enabled:false, ipsecRequired:false, xl2tpdRequired:false, l2tpNatRequired:false, ikev2NatRequired:false, ipsecActive:false, xl2tpdActive:false, ipsecBackend:'', wanInterface:'', pppDeviceReady:false, ipForwardEnabled:false, l2tpNatReady:false, ikev2NatReady:false, forwardRulesReady:false, configError:'', lastApplyError:''},
             settings: {l2tpEnabled:false, ikev2Enabled:false, l2tpPsk:'', serverId:'vpn-ui-server', serverHost:''},
         },
         methods: {

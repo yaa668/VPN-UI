@@ -12,7 +12,7 @@ func runCommand(limit time.Duration, name string, args ...string) ([]byte,error)
 	ctx,cancel:=context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd:=exec.CommandContext(ctx,name,args...)
-	cmd.WaitDelay=time.Second
+	setWaitDelay(cmd)
 	out,err:=cmd.CombinedOutput()
 	if ctx.Err()!=nil {
 		return []byte(name+" timed out"),fmt.Errorf("%s: %w",name,ctx.Err())

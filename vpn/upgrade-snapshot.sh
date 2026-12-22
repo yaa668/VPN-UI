@@ -15,8 +15,8 @@ if [[ ${1:-} == snapshot ]]; then
     if [[ -e "$file" || -L "$file" ]]; then cp -a "$file" "$backup/${file##*/}"; fi
   done
   for unit in "${units[@]}"; do
-    if systemctl is-enabled --quiet "$unit"; then touch "$backup/$unit.enabled"; fi
-    if systemctl is-active --quiet "$unit"; then touch "$backup/$unit.active"; fi
+    if systemctl is-enabled --quiet "$unit" >/dev/null; then touch "$backup/$unit.enabled"; fi
+    if systemctl is-active --quiet "$unit" >/dev/null; then touch "$backup/$unit.active"; fi
   done
   install -m 0700 "$0" "$backup/restore.sh"
   echo "$backup"

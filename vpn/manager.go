@@ -89,7 +89,6 @@ type ServiceStatus struct {
 	IPsecUnit         string   `json:"ipsecUnit"`
 	IPsecBackend      string   `json:"ipsecBackend"`
 	WANInterface      string   `json:"wanInterface"`
-	PPPInterfaces     []string `json:"pppInterfaces"`
 	PPPDeviceReady    bool     `json:"pppDeviceReady"`
 	IPForwardEnabled  bool     `json:"ipForwardEnabled"`
 	L2TPNATReady      bool     `json:"l2tpNatReady"`
@@ -705,7 +704,6 @@ func generateSecret(bytes int) (string, error) {
 func (m *Manager) Status() ServiceStatus {
 	status := ServiceStatus{
 		LastCheck:        time.Now().Unix(),
-		PPPInterfaces:    pppInterfaceNames(),
 		PPPDeviceReady:   pppDeviceReady(),
 		IPForwardEnabled: ipForwardEnabled(),
 		WANInterface:     detectWANInterface(),
@@ -951,6 +949,9 @@ func (m *Manager) apply() error {
 	if settings.L2TPEnabled {
 		firewallConfig += fmt.Sprintf("L2TP_MSS_DESIRED=%t\n", mssClamp)
 	}
+	// Stop IPsec only when relinquishing an existing VPN-UI IPsec setup.
+	previousFirewall, _ := os.ReadFile("/etc/x-ui/vpn-ui-firewall.env")
+	wasIPsec := strings.Contains("\n"+string(previousFirewall)+"\n", "\nIPSEC_ENABLED=true\n")
 	firewallChanged, err := writeManagedFileIfChanged("/etc/x-ui/vpn-ui-firewall.env", firewallConfig, 0600)
 	if err != nil {
 		return err
@@ -992,7 +993,7 @@ func (m *Manager) apply() error {
 				return err
 			}
 		}
-	} else {
+	} else if wasIPsec {
 		_ = runQuiet(10*time.Second, "systemctl", "stop", "ipsec")
 		_ = runQuiet(10*time.Second, "systemctl", "disable", "ipsec")
 	}
