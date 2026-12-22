@@ -84,7 +84,9 @@ else
       done
     fi
   elif [[ -f "$DB_FILE" && $UPGRADE -eq 1 ]]; then
-    log "非交互升级：保留数据库中现有面板设置。"
+    log "非交互升级仅修改显式传入的设置。"
+  elif [[ -n $PANEL_PORT && -n $BASE_PATH && -n $ADMIN_USER && -n $ADMIN_PASS ]]; then
+    log "已提供完整的非交互安装参数。"
   else
     fail "首次安装需要交互设置账号密码；非交互安装请传入 --port、--base-path、--username、--password。"
   fi

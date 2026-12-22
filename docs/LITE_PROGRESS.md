@@ -37,3 +37,5 @@ bash <(curl -fsSL https://raw.githubusercontent.com/yaa668/VPN-UI/main/quick-ins
 ## 最终检查点
 
 在 [Actions](https://github.com/yaa668/VPN-UI/actions) 按提交号查看构建、竞态检查和真实面板启动测试。只有 main 或版本标签发布正式包。若 main 已合并此分支，核对 [latest](https://github.com/yaa668/VPN-UI/releases/tag/latest) 的两个附件、构建日志中的 SHA256 和包内 BUILD_COMMIT 后即可部署。项目分支和历史记录保留，未对生产服务器执行安装或重启。
+
+- [32d1181 应用测试与竞态检查](https://github.com/yaa668/VPN-UI/actions/runs/51003041473)和[容器内面板、Xray、双架构打包验证](https://github.com/yaa668/VPN-UI/actions/runs/51003041356)均通过。在临时目录以模拟服务演练首次安装、升级、启动失败回滚，确认原有数据库及自定义 Geo 数据保留。已修复传齐四个参数后非交互首次安装仍被拒绝的问题，补充完整参数和缺失密码两种回归测试。

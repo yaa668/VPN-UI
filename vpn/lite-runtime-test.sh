@@ -5,6 +5,16 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp"/{run/vpn-ui-panel,bin,etc/systemd/system,etc/sysctl.d,etc/x-ui,usr/bin,usr/local/x-ui/vpn}
+# Exercise the installer's non-interactive argument checks without any package operations.
+{
+  echo 'set -Eeuo pipefail'
+  echo 'log(){ :; }; fail(){ exit 1; }'
+  echo 'DB_FILE="$1/db"; UPGRADE=0; PANEL_PORT=2053; BASE_PATH=/vpn/; ADMIN_USER=smoke; ADMIN_PASS="$2"'
+  sed -n '/^if \[\[ -f "$DB_FILE" && $UPGRADE -eq 1 &&/,/^exec 9>/p' install.sh | sed '$d'
+} >"$tmp/preflight"
+bash "$tmp/preflight" "$tmp" validpass </dev/null
+if bash "$tmp/preflight" "$tmp" '' </dev/null; then exit 1; fi
+
 export PATH="$tmp/bin:$PATH" TRACE="$tmp/log"
 cat >"$tmp/bin/systemctl" <<'STUB'
 #!/bin/bash
