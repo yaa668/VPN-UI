@@ -6,6 +6,7 @@ on:
       - feature/l2tp-hwdsl2-rebuild
       - performance/l2tp-throughput-20261214
       - performance/l2tp-runtime-20261218
+      - performance/lightweight-autostart-20261222
       - feature/all-protocol-online-stats-20261214
       - main
   pull_request:
