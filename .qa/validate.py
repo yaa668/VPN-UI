@@ -7,7 +7,7 @@ pages={'/':'login','/xui/':'index','/xui/inbounds':'inbounds','/xui/vpn':'vpn','
 def render(page,url):
  return (base/(page+'.html')).read_text()
 def inbound(i,proto):
- return dict(id=i,userId=1,up=325611800*i,down=1423890000*i,total=0,remark=['香港 · 主线路','移动接入','办公网络','测试节点','新加坡','备用线路','代理入口','HTTP 服务'][i-1],enable=i%4!=0,expiryTime=0,listen='',port=1000+i,protocol=proto,settings='{}',streamSettings='{"network":"tcp"}',sniffing='{}',tag='inbound-'+str(i))
+ return dict(id=i,userId=1,up=325611800*i,down=1423890000*i,total=0,remark=['香港 · 主线路','移动接入','办公网络','测试节点','新加坡','备用线路','代理入口','HTTP 服务'][i-1],enable=i%4!=0,expiryTime=0,listen='',port=1000+i,protocol=proto,settings=json.dumps({"clients":[{"id":"test-user","password":"example"}],"accounts":[{"user":"test","pass":"example"}],"username":"user","passwordSet":True}),streamSettings='{"network":"tcp"}',sniffing='{}',tag='inbound-'+str(i))
 stat=dict(cpu=23.54,mem=dict(current=782625352,total=1756321000),swap=dict(current=33000000,total=4100000000),disk=dict(current=13943337000,total=40594232000),xray=dict(state='running',version='26.11.9',errorMsg=''),tcpCount=1236,udpCount=287,uptime=68886,loads=[.27,.11,.09],netIO=dict(up=2123440,down=17173968),netTraffic=dict(sent=21120897647,recv=32534986234))
 data={'/server/status':stat,'/server/getXrayVersion':['v26.11.9','v26.7.8'],'/xui/inbound/list':[inbound(i+1,proto) for i,proto in enumerate(['shadowsocks','l2tp','ikev2','vmess','vless','trojan','socks','http'])],'/xui/setting/all':dict(webListen='',webPort=2053,webBasePath='/demo/',xrayTemplateConfig='{\n "policy": {}\n}'),'/xui/vpn/api/settings/get':dict(serverHost='vpn.example.com',serverId='vpn.example.com'),'/xui/vpn/api/status':dict(l2tpEnabled=True,ipsecRequired=False,xl2tpdRequired=True,xl2tpdActive=True,wanInterface='eth0',pppDeviceReady=True,ipForwardEnabled=True,l2tpNatRequired=True,l2tpNatReady=True,forwardRulesReady=True)}
 posts=[]
@@ -74,6 +74,7 @@ with sync_playwright() as p:
  snap(t,'home')
  pick(t,'dark')
  snap(t,'night')
+ print('GAUGE',t.locator('.resource svg path').evaluate_all('els => els.map(e=>[e.getAttribute("class"),e.getAttribute("stroke"),getComputedStyle(e).stroke])'))
  t.locator('.engine-version button').last.click()
  t.wait_for_timeout(390)
  assert t.locator('.ant-modal').first.is_visible()
@@ -95,6 +96,7 @@ with sync_playwright() as p:
  print('DRAWER',t.url,errors)
  assert t.url.endswith('/inbounds')
  snap(t,'smalltable')
+ assert t.locator('.ant-table-body').first.evaluate("el=>el.scrollWidth>el.clientWidth")
  openpage('vpn',1366,'green','vpn')
  openpage('setting',1366,'dark','settings')
  t.locator('.ant-tabs-tab').nth(2).click()
@@ -111,6 +113,7 @@ with sync_playwright() as p:
  t.locator('.inbound-table .ant-btn-primary').first.click()
  t.wait_for_timeout(450)
  snap(t,'smallmodal')
+ print('FORM',t.locator('.ant-modal-body').first.evaluate('el=>[el.scrollWidth,el.clientWidth]'))
  t.keyboard.press('Escape')
  for w in [360,768,1024,1440]:
   for name,skin in zip(['index','login','inbounds','vpn','setting'],['blue','dark','orange','silver','violet']):
