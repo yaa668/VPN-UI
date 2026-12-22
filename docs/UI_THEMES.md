@@ -21,3 +21,5 @@
 - [Chrome 页面验证](https://github.com/yaa668/VPN-UI/actions/runs/51018851011) 已用 Go 模板及本地静态资源检查五个页面，覆盖 360、768、1024、1440 像素宽度，另有手机抽屉、入站表格、切换版本、添加入站和设置页签测试。测试数据均为模拟值。
 - [分支构建与竞态检查](https://github.com/yaa668/VPN-UI/actions/runs/51018919685) 通过。后续对比度与窄屏样式修订以 [合并请求 #7](https://github.com/yaa668/VPN-UI/pull/7) 最新提交为准。独立测试分支 qa/panel-visual-20261222 保留测试流程，不合入产品。
 - 在合并请求核对最终提交与 CI。若状态为 merged，按合并提交在 [Actions](https://github.com/yaa668/VPN-UI/actions) 查看主分支测试和发布，核对 latest 附件校验值及包内 BUILD_COMMIT。未在生产服务器部署。
+
+[移动端编辑及高负载告警检查](https://github.com/yaa668/VPN-UI/actions/runs/51019344467) 通过。截图复查后增强夜间模式的圆环数字、警告标题和密码框图标对比度。最终结果以分支最后一次测试和合并请求的构建检查为准。

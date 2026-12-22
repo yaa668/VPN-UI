@@ -245,7 +245,11 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .ant-alert-error { color:var(--bad); background:var(--bad-bg); border-color:var(--bad) }
 .ant-alert-warning { color:var(--warn); background:var(--warn-bg); border-color:var(--warn) }
 .ant-alert-info { color:var(--up); background:var(--up-bg); border-color:var(--up) }
-.ant-alert-description { color:var(--text) }
+.ant-alert-with-description .ant-alert-message { color:var(--ink); font-weight:600 }
+.ant-alert-with-description .ant-alert-description { color:var(--text) }
+.ant-input-affix-wrapper .ant-input-password-icon,.ant-input-affix-wrapper .ant-input-clear-icon { color:var(--muted) }
+.ant-input-affix-wrapper .ant-input-password-icon:hover { color:var(--link) }
+.ant-modal-body .ant-form-item-label>label,.ant-modal-body .ant-form-item-control { color:var(--text) }
 .ant-spin-blur::after { background:var(--surface) }
 @media(max-width:767px) {
     .ant-card-body,.ant-modal-body { padding:16px }
@@ -309,6 +313,7 @@ button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline:3px
 .resource h3 .anticon { color:var(--muted); margin-right:4px; font-size:16px; vertical-align:-.15em }
 .resource .ant-progress { margin:14px 0 12px }
 .resource .ant-progress-inner { background:none }
+.resource .ant-progress-circle .ant-progress-text { color:var(--ink); font-size:17px; font-weight:650; letter-spacing:-.04em }
 /* Ant applies inline SVG stroke styles. Override only the healthy color,
    keeping the original warning and critical levels from the status model. */
 .resource .ant-progress-circle-trail { stroke:var(--line) !important }
